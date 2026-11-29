@@ -3,1790 +3,730 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>FIRE GUARDIAN — AI Forest Surveillance & Environmental Monitoring</title>
+  <title>SKYFIGHTER — Tactical Mobile GCS</title>
   
-  <meta name="description" content="Unified real-time forest monitoring dashboard with ESP32 environmental sensors, live ESP32-CAM streaming, pseudo-thermal imaging, and AI wildlife threat intelligence.">
-  <meta name="theme-color" content="#ff3b30">
+  <meta name="theme-color" content="#0B0F12">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="FIRE GUARDIAN">
-  
-  <!-- Favicon & PWA Icons -->
+  <meta name="format-detection" content="telephone=no">
+
   <link rel="icon" type="image/png" href="./icons/favicon.png">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
-  <link rel="manifest" href="./manifest.webmanifest">
-  
-  <!-- CSS Stylesheet -->
   <link rel="stylesheet" href="./style.css">
 </head>
-<body class="theme-dark">
-  <!-- MOBILE / NATIVE SPLASH SCREEN -->
-  <div id="skyfighter-splash" class="skyfighter-splash-overlay">
+<body class="mobile-body">
+
+  <!-- ==================== SPLASH SCREEN ==================== -->
+  <div id="splash-screen" class="splash-overlay">
     <div class="splash-content">
-      <img src="./icons/splash-logo.png" alt="SKYFIGHTER Badge" class="splash-badge">
-      <h1 class="splash-title">SKYFIGHTER</h1>
-      <p class="splash-sub">AUTONOMOUS FOREST FIRE UAV GCS</p>
-      <div class="splash-loader">
-        <div class="splash-progress"></div>
+      <div class="splash-logo-wrap">
+        <img src="./icons/splash-logo.png" alt="SKYFIGHTER Badge" class="splash-logo">
       </div>
-      <p class="splash-status" id="splash-status-text">INITIALIZING TELEMETRY LINK...</p>
+      <h1 class="splash-title">SKYFIGHTER</h1>
+      <p class="splash-subtitle">TACTICAL UAV OPERATIONS</p>
+      <div class="splash-loader-bar">
+        <div class="splash-loader-fill"></div>
+      </div>
+      <span class="splash-status-lbl" id="splash-status">INITIALIZING SYSTEMS...</span>
     </div>
   </div>
 
-  <div id="app" class="app-layout">
-    
-    <!-- TOP TACTICAL HUD HEADER -->
-    <header class="hud-header" id="hud-header">
-      <div class="header-left">
-        <div class="brand-badge">
-          <img src="./icons/favicon.png" alt="Fire Guardian Icon" class="brand-icon">
-          <div class="brand-text">
-            <span class="brand-title">FIRE GUARDIAN</span>
-            <span class="brand-sub">SURVEILLANCE &amp; AI GCS v2.0</span>
-          </div>
-        </div>
-        <div id="sim-badge" class="sim-pill disconnected">ESP32 OFFLINE</div>
+  <!-- ==================== TOAST NOTIFICATION CONTAINER ==================== -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- ==================== TOP TACTICAL HEADER ==================== -->
+  <header class="mobile-header">
+    <div class="header-brand">
+      <img src="./icons/favicon.png" alt="SKYFIGHTER Logo" class="header-logo">
+      <div class="header-titles">
+        <span class="header-app-name">SKYFIGHTER</span>
+        <span class="header-app-sub">TACTICAL GCS</span>
       </div>
+    </div>
+    <div class="header-actions">
+      <div id="header-link-pill" class="link-pill offline">
+        <span class="pulse-dot"></span>
+        <span id="header-link-text">CONNECTING</span>
+      </div>
+      <button id="btn-notification" class="icon-btn" aria-label="Notifications">
+        <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+          <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+        </svg>
+        <span id="notif-badge" class="notif-dot hidden"></span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN VIEWPORT (5 SCREENS) ==================== -->
+  <main class="mobile-main" id="mobile-viewport">
+
+    <!-- ========================================================
+         SCREEN 1: HOME / MISSION CONTROL
+         ======================================================== -->
+    <section id="screen-home" class="screen-view active">
       
-      <div class="header-center">
-        <!-- Telemetry Status Pills -->
-        <div class="status-indicator-group">
-          <div id="conn-pill" class="status-pill status-disconnected">
-            <span class="pill-dot"></span>
-            <span id="conn-label">ESP32: DISCONNECTED</span>
+      <!-- HERO SYSTEM HEALTH CARD -->
+      <div class="card elevated hero-status-card" id="hero-card">
+        <div class="hero-header-row">
+          <div class="hero-badge-wrap">
+            <span id="hero-status-badge" class="status-badge nominal">ALL SYSTEMS NOMINAL</span>
           </div>
-          <div id="cam-pill-header" class="status-pill status-disarmed">
-            <span class="pill-icon">📹</span>
-            <span id="cam-header-label">CAM: 192.168.4.1</span>
+          <span id="hero-sync-time" class="hero-sync-time">Just now</span>
+        </div>
+        <p id="hero-status-desc" class="hero-desc">Hardware scanning perimeter. Environmental conditions normal.</p>
+        
+        <div class="hero-metrics-row">
+          <div class="hero-mini-stat">
+            <span class="stat-k">DRONE LINK</span>
+            <span id="stat-link-val" class="stat-v dim">Connecting...</span>
           </div>
-          <div id="gps-pill" class="status-pill status-disarmed">
-            <span class="pill-icon">🛰</span>
-            <span id="gps-label">GPS: OFFLINE</span>
+          <div class="hero-mini-stat">
+            <span class="stat-k">CAMERA</span>
+            <span id="stat-cam-val" class="stat-v dim">192.168.4.1</span>
           </div>
-          <div id="battery-pill" class="status-pill status-battery">
-            <span class="pill-icon">⚡</span>
-            <span id="battery-label">BATTERY: --</span>
+          <div class="hero-mini-stat">
+            <span class="stat-k">GPS FIX</span>
+            <span id="stat-gps-val" class="stat-v dim">Searching...</span>
           </div>
         </div>
       </div>
 
-      <div class="header-right">
-        <button id="btn-audio-mute" class="hud-btn" title="Toggle Browser Audio Alerts" aria-label="Toggle Browser Audio Alerts">
-          <span id="mute-icon">🔔</span>
+      <!-- ACTIVE HAZARD BANNER (DYNAMIC) -->
+      <div id="home-hazard-banner" class="hazard-banner hidden">
+        <div class="hazard-icon-col">
+          <svg class="svg-icon danger" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"></path>
+          </svg>
+        </div>
+        <div class="hazard-text-col">
+          <h4 id="hazard-banner-title">CRITICAL FIRE HAZARD DETECTED</h4>
+          <p id="hazard-banner-detail">Immediate response required. Telemetry confirmed.</p>
+        </div>
+      </div>
+
+      <!-- HARDWARE SENSOR QUICK GRID -->
+      <div class="section-title-row">
+        <h3 class="section-heading">HARDWARE TELEMETRY</h3>
+        <span class="section-meta" id="home-last-reading">STANDBY</span>
+      </div>
+
+      <div class="quick-sensor-grid">
+        <!-- Flame Sensor Card -->
+        <div class="card sensor-card" id="card-flame">
+          <div class="sensor-card-top">
+            <span class="sensor-label">FLAME (GPIO 27)</span>
+            <svg class="svg-icon sensor-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"></path>
+            </svg>
+          </div>
+          <div class="sensor-card-val" id="val-home-flame">SAFE</div>
+          <div class="sensor-card-sub" id="sub-home-flame">Optical IR Clear</div>
+        </div>
+
+        <!-- MQ-2 Smoke Card -->
+        <div class="card sensor-card" id="card-smoke">
+          <div class="sensor-card-top">
+            <span class="sensor-label">MQ-2 SMOKE (GPIO 34)</span>
+            <svg class="svg-icon sensor-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path>
+            </svg>
+          </div>
+          <div class="sensor-card-val" id="val-home-smoke">-- <span class="unit">ADC</span></div>
+          <div class="sensor-bar-track">
+            <div id="bar-home-smoke" class="sensor-bar-fill" style="width: 0%;"></div>
+          </div>
+          <div class="sensor-card-sub" id="sub-home-smoke">Calibrated Gas Reading</div>
+        </div>
+
+        <!-- Buzzer Card -->
+        <div class="card sensor-card" id="card-buzzer">
+          <div class="sensor-card-top">
+            <span class="sensor-label">BUZZER (GPIO 25)</span>
+            <svg class="svg-icon sensor-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            </svg>
+          </div>
+          <div class="sensor-card-val" id="val-home-buzzer">OFF</div>
+          <div class="sensor-card-sub" id="sub-home-buzzer">Hardware Interlock</div>
+        </div>
+
+        <!-- GPS Quick Card -->
+        <div class="card sensor-card" id="card-gps">
+          <div class="sensor-card-top">
+            <span class="sensor-label">GPS (NEO-7M)</span>
+            <svg class="svg-icon sensor-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"></circle>
+              <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+            </svg>
+          </div>
+          <div class="sensor-card-val" id="val-home-gps">NO FIX</div>
+          <div class="sensor-card-sub" id="sub-home-gps">0 Satellites</div>
+        </div>
+      </div>
+
+      <!-- QUICK NAVIGATION ACTION BUTTONS -->
+      <div class="section-title-row">
+        <h3 class="section-heading">QUICK ACTIONS</h3>
+      </div>
+      <div class="quick-actions-row">
+        <button class="action-tile-btn" data-nav="camera">
+          <div class="action-icon-circle blue">
+            <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M23 7l-7 5 7 5V7z"></path>
+              <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
+            </svg>
+          </div>
+          <span class="action-lbl">Live Cam</span>
         </button>
-        <button id="btn-sim-toggle" class="hud-btn hud-btn-sim" title="Toggle Hardware Link / Demo Simulation">
-          <span id="sim-toggle-label">Demo: OFF</span>
+
+        <button class="action-tile-btn" data-nav="map">
+          <div class="action-icon-circle green">
+            <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>
+              <line x1="8" y1="2" x2="8" y2="18"></line>
+              <line x1="16" y1="6" x2="16" y2="22"></line>
+            </svg>
+          </div>
+          <span class="action-lbl">GPS Map</span>
         </button>
-        <button id="btn-emergency-header" class="hud-btn hud-btn-estop" title="EMERGENCY MOTOR CUT" aria-label="Emergency Stop">
-          <span>E-STOP</span>
+
+        <button class="action-tile-btn" data-nav="ai">
+          <div class="action-icon-circle amber">
+            <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="9"></circle>
+              <line x1="9" y1="9" x2="9.01" y2="9"></line>
+              <line x1="15" y1="9" x2="15.01" y2="9"></line>
+              <path d="M8 15h8"></path>
+            </svg>
+          </div>
+          <span class="action-lbl">AI Intel</span>
+        </button>
+
+        <button class="action-tile-btn" data-nav="more" data-sub="sensors">
+          <div class="action-icon-circle red">
+            <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 2v20"></path>
+              <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+            </svg>
+          </div>
+          <span class="action-lbl">Sensors</span>
         </button>
       </div>
-    </header>
 
-    <!-- MAIN INTERFACE BODY -->
-    <div class="app-body">
-      
-      <!-- DESKTOP / TABLET SIDEBAR NAVIGATION -->
-      <nav class="tactical-sidebar" id="tactical-sidebar" aria-label="Main Navigation">
-        <ul class="nav-menu">
-          <li class="nav-item active" data-screen="dashboard">
-            <span class="nav-icon">📊</span>
-            <span class="nav-text">Overview</span>
+      <!-- RECENT INTELLIGENCE & ACTIVITY LOG -->
+      <div class="section-title-row">
+        <h3 class="section-heading">RECENT ACTIVITY</h3>
+      </div>
+      <div class="card recent-activity-card">
+        <ul class="activity-feed-list" id="home-activity-feed">
+          <li class="activity-item">
+            <span class="activity-dot green"></span>
+            <div class="activity-body">
+              <div class="activity-title">GCS Application Initialized</div>
+              <div class="activity-meta">v2.0 Tactical Ground Control Station ready</div>
+            </div>
+            <span class="activity-time">Now</span>
           </li>
-          <li class="nav-item" data-screen="aistream">
-            <span class="nav-icon">📹</span>
-            <span class="nav-text">AI Cam Stream</span>
-            <span class="nav-badge" style="background: #22c55e; color: #000; font-size: 9px; padding: 2px 5px; border-radius: 4px; font-weight: bold;">LIVE</span>
-          </li>
-          <li class="nav-item" data-screen="thermal">
-            <span class="nav-icon">🔥</span>
-            <span class="nav-text">Thermal Camera</span>
-          </li>
-          <li class="nav-item" data-screen="diagnostics">
-            <span class="nav-icon">🩺</span>
-            <span class="nav-text">Sensor Monitoring</span>
-          </li>
-          <li class="nav-item" data-screen="map">
-            <span class="nav-icon">🛰️</span>
-            <span class="nav-text">GPS Tracking</span>
-          </li>
-          <li class="nav-item" data-screen="alerts">
-            <span class="nav-icon">🚨</span>
-            <span class="nav-text">Alert Center</span>
-            <span id="alert-counter-badge" class="nav-badge hidden">0</span>
-          </li>
-          <li class="nav-item" data-screen="flight">
-            <span class="nav-icon">🕹️</span>
-            <span class="nav-text">Flight Controls</span>
-          </li>
-          <li class="nav-item" data-screen="connection">
-            <span class="nav-icon">📶</span>
-            <span class="nav-text">Connection</span>
-          </li>
-          <li class="nav-item" data-screen="history">
-            <span class="nav-icon">📜</span>
-            <span class="nav-text">Event Log</span>
-          </li>
-          <li class="nav-item" data-screen="about">
-            <span class="nav-icon">ℹ️</span>
-            <span class="nav-text">About &amp; Install</span>
+          <li class="activity-item">
+            <span class="activity-dot blue"></span>
+            <div class="activity-body">
+              <div class="activity-title">Cloud Sensor Link</div>
+              <div class="activity-meta">Polling https://skyfighter-delta.vercel.app/api/sensor</div>
+            </div>
+            <span class="activity-time">2s</span>
           </li>
         </ul>
+      </div>
 
-        <div class="sidebar-footer">
-          <div class="heartbeat-indicator">
-            <span class="pulse-indicator"></span>
-            <span id="latency-text">LINK: SCANNING...</span>
+    </section>
+
+    <!-- ========================================================
+         SCREEN 2: CAMERA / LIVE STREAM & HUD
+         ======================================================== -->
+    <section id="screen-camera" class="screen-view">
+      
+      <!-- STREAM CONTAINER -->
+      <div class="camera-viewport-card">
+        <div class="camera-stream-wrapper" id="cam-wrapper">
+          <!-- Live MJPEG Stream Element -->
+          <img id="cam-stream-img" class="cam-stream-feed" src="http://192.168.4.1/stream" alt="ESP32-CAM Live Video Stream">
+          
+          <!-- AI Detections Bounding Canvas Overlay -->
+          <canvas id="cam-ai-canvas" class="cam-ai-canvas"></canvas>
+
+          <!-- Top HUD Badges -->
+          <div class="cam-hud-top">
+            <div id="cam-live-badge" class="hud-pill live">
+              <span class="pulse-dot red"></span>
+              <span id="cam-live-text">STANDBY</span>
+            </div>
+            <div class="hud-pill stat" id="cam-res-badge">VGA 640×480</div>
           </div>
-          <div class="firmware-tag">FW: ESP32-DEVKIT-V1</div>
-        </div>
-      </nav>
 
-      <!-- VIEWPORTS CONTAINER -->
-      <main class="content-viewport" id="content-viewport">
+          <!-- Bottom HUD Stats -->
+          <div class="cam-hud-bottom">
+            <span id="cam-fps-stat" class="cam-meta-text">0.0 FPS</span>
+            <span id="cam-endpoint-stat" class="cam-meta-text">http://192.168.4.1/stream</span>
+          </div>
+
+          <!-- Stream Loading / Error Overlay -->
+          <div id="cam-fallback-overlay" class="cam-fallback-overlay">
+            <div class="radar-scan-anim">
+              <div class="radar-sweep"></div>
+            </div>
+            <h4 id="cam-fallback-title">SEARCHING FOR ESP32-CAM STREAM</h4>
+            <p id="cam-fallback-msg">Ensure phone Wi-Fi is connected to <strong>FIRE-GUARDIAN-CAM</strong> (Pass: <code>fireguard123</code>)</p>
+            <button id="btn-cam-reconnect" class="btn primary-btn">
+              <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+              </svg>
+              <span>Retry Stream</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- CAMERA CONTROLS BAR -->
+      <div class="cam-controls-panel">
+        <div class="cam-btn-group">
+          <button id="btn-cam-snapshot" class="ctrl-btn" title="Save Snapshot">
+            <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+              <circle cx="12" cy="13" r="4"></circle>
+            </svg>
+            <span>Snapshot</span>
+          </button>
+
+          <button id="btn-cam-refresh" class="ctrl-btn" title="Refresh Feed">
+            <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="1 4 1 10 7 10"></polyline>
+              <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+            </svg>
+            <span>Refresh</span>
+          </button>
+
+          <button id="btn-cam-fullscreen" class="ctrl-btn" title="Toggle Fullscreen">
+            <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <polyline points="9 21 3 21 3 15"></polyline>
+              <line x1="21" y1="3" x2="14" y2="10"></line>
+              <line x1="3" y1="21" x2="10" y2="14"></line>
+            </svg>
+            <span>Expand</span>
+          </button>
+        </div>
+
+        <!-- STREAM SOURCE SELECTOR -->
+        <div class="card cam-config-card">
+          <label class="config-label">ACTIVE STREAM SOURCE</label>
+          <div class="stream-source-chips">
+            <button class="source-chip active" data-url="http://192.168.4.1/stream">ESP32-CAM (Direct Wi-Fi)</button>
+            <button class="source-chip" data-url="http://192.168.4.1/cam-hi.jpg">Snapshot Loop</button>
+            <button class="source-chip" data-url="http://localhost:5050/video_feed">Python YOLO (:5050)</button>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ========================================================
+         SCREEN 3: MAP / GPS TRACKING
+         ======================================================== -->
+    <section id="screen-map" class="screen-view">
+      
+      <!-- MAP CONTAINER -->
+      <div class="tactical-map-container" id="tactical-map-wrap">
+        <!-- Interactive GPS Radar Compass Canvas -->
+        <canvas id="gps-radar-canvas" class="tactical-radar-canvas"></canvas>
+
+        <!-- Top Floating Telemetry Overlay -->
+        <div class="map-top-overlay">
+          <div class="map-telem-pill">
+            <span class="pill-dot" id="map-fix-dot"></span>
+            <span id="map-telem-fix-txt">SEARCHING GPS FIX</span>
+          </div>
+          <div class="map-sats-pill" id="map-sats-txt">0 SATS</div>
+        </div>
+
+        <!-- Floating Map Action Controls -->
+        <div class="map-action-controls">
+          <button id="btn-map-recenter" class="fab-btn" title="Recenter Drone Location">
+            <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="12" y1="2" x2="12" y2="6"></line>
+              <line x1="12" y1="18" x2="12" y2="22"></line>
+              <line x1="2" y1="12" x2="6" y2="12"></line>
+              <line x1="18" y1="12" x2="22" y2="12"></line>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Floating Bottom Drone Coordinates Card -->
+        <div class="card elevated map-bottom-card">
+          <div class="map-coord-header">
+            <span class="coord-tag">DRONE COORDINATES (NEO-7M)</span>
+            <span id="map-coord-alt" class="coord-alt">ALT: 0.0 M</span>
+          </div>
+          <div class="map-coord-values" id="map-coords-display">
+            Waiting for GPS Lock...
+          </div>
+          <div class="map-coord-footer">
+            <a id="btn-open-google-maps" href="https://maps.google.com" target="_blank" class="btn primary-btn btn-gmaps">
+              <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                <circle cx="12" cy="10" r="3"></circle>
+              </svg>
+              <span>Open in Google Maps</span>
+            </a>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ========================================================
+         SCREEN 4: AI / COMPUTER VISION THREAT INTEL
+         ======================================================== -->
+    <section id="screen-ai" class="screen-view">
+      
+      <!-- AI SCANNER SUMMARY CARD -->
+      <div class="card elevated ai-summary-card">
+        <div class="ai-summary-header">
+          <div class="ai-chip-wrap">
+            <span class="ai-mode-chip">YOLOv8 MULTI-CLASS VISION</span>
+          </div>
+          <span id="ai-active-count" class="ai-target-count">0 Targets</span>
+        </div>
+        <p class="ai-summary-desc">Live camera frame analysis for endangered wildlife, forest fires, smoke plumes, and personnel.</p>
         
-        <!-- ======================================================= -->
-        <!-- SCREEN 1: DASHBOARD -->
-        <!-- ======================================================= -->
-        <section id="screen-dashboard" class="screen-view active">
-          <!-- Active Hazard Banner -->
-          <div id="dashboard-hazard-banner" class="hazard-banner banner-disconnected">
-            <div class="banner-icon-col">
-              <span id="hazard-icon">📡</span>
-            </div>
-            <div class="banner-info-col">
-              <div class="banner-title" id="hazard-title">DRONE NOT CONNECTED</div>
-              <div class="banner-desc" id="hazard-desc">No live telemetry stream detected. Connect device to drone Wi-Fi (SKYFIGHTER_GATEWAY) or connect via USB. Real sensor data will appear once connected.</div>
-            </div>
-            <div class="banner-action-col">
-              <button id="btn-quick-triage" class="btn-action-sm">Wi-Fi / USB</button>
-            </div>
-          </div>
-
-          <!-- PFD Flight Instrument Quick Ribbon -->
-          <div class="dashboard-instruments-ribbon">
-            <!-- Mini Artificial Horizon -->
-            <div class="dash-instrument-card">
-              <div class="dash-inst-title">ATTITUDE HORIZON</div>
-              <div class="dash-horizon-mini" id="dash-horizon-mini">
-                <div class="dash-horizon-sky" id="dash-horizon-sky">
-                  <div class="dash-horizon-ground"></div>
-                </div>
-                <div class="dash-reticle-mini"></div>
-              </div>
-              <div class="dash-inst-readout">
-                <span id="dash-roll-deg">R: 0.0°</span> | <span id="dash-pitch-deg">P: 0.0°</span>
-              </div>
-            </div>
-
-            <!-- Mini Heading Compass -->
-            <div class="dash-instrument-card">
-              <div class="dash-inst-title">HEADING COMPASS</div>
-              <div class="dash-compass-mini">
-                <div class="dash-compass-rose" id="dash-compass-rose">
-                  <span class="mini-card mini-n">N</span>
-                  <span class="mini-card mini-e">E</span>
-                  <span class="mini-card mini-s">S</span>
-                  <span class="mini-card mini-w">W</span>
-                  <div class="dash-compass-needle" id="dash-compass-needle"></div>
-                </div>
-              </div>
-              <div class="dash-inst-readout" id="dash-heading-text">180° S</div>
-            </div>
-
-            <!-- Altitude & Climb Rate -->
-            <div class="dash-instrument-card">
-              <div class="dash-inst-title">ALTITUDE &amp; CLIMB</div>
-              <div class="dash-alt-val" id="dash-alt-val">0.0 <span class="unit">m</span></div>
-              <div class="dash-inst-sub" id="dash-alt-sub">AGL: 0.0m | MSL: 124m</div>
-              <div class="dash-vspeed-tag" id="dash-vspeed-tag">V.SPD: +0.0 m/s</div>
-            </div>
-
-            <!-- Airspeed & Groundspeed -->
-            <div class="dash-instrument-card">
-              <div class="dash-inst-title">GROUND SPEED</div>
-              <div class="dash-speed-val" id="dash-speed-val">0.0 <span class="unit">km/h</span></div>
-              <div class="dash-inst-sub" id="dash-speed-sub">0.0 m/s | 0.0 knots</div>
-              <div class="dash-throttle-tag" id="dash-throttle-tag">THROTTLE: 0%</div>
-            </div>
-          </div>
-
-          <!-- Primary Sensor Telemetry Grid -->
-          <div class="sensor-section-header">
-            <h3>⚡ REAL-TIME SENSOR TELEMETRY &amp; SUBSYSTEM HEALTH</h3>
-            <span class="sensor-rate-tag">REFRESH: 30 Hz</span>
-          </div>
-
-          <div class="metric-grid comprehensive-sensor-grid">
-            
-            <!-- 1. Ambient Temperature -->
-            <div class="metric-card sensor-card sensor-temp">
-              <div class="metric-header">
-                <div class="sensor-title-col">
-                  <span class="sensor-icon">🌡️</span>
-                  <span class="metric-label">AMBIENT TEMP</span>
-                </div>
-                <span class="metric-pin">DHT22 / BME280</span>
-              </div>
-              <div class="metric-value" id="val-temp">-- <span class="unit">°C</span></div>
-              <div class="metric-bar-track">
-                <div class="metric-bar-fill fill-temp" id="bar-temp" style="width: 0%"></div>
-              </div>
-              <div class="metric-sub" id="sub-temp">Sensor offline</div>
-              <div class="sensor-extra-row">
-                <span id="val-temp-f">-- °F</span>
-                <span class="badge-sensor-status badge-ok" id="status-temp">NOMINAL</span>
-              </div>
-            </div>
-
-            <!-- 2. Relative Humidity -->
-            <div class="metric-card sensor-card sensor-humidity">
-              <div class="metric-header">
-                <div class="sensor-title-col">
-                  <span class="sensor-icon">💧</span>
-                  <span class="metric-label">RELATIVE HUMIDITY</span>
-                </div>
-                <span class="metric-pin">GPIO 4</span>
-              </div>
-              <div class="metric-value" id="val-humidity">-- <span class="unit">%</span></div>
-              <div class="metric-bar-track">
-                <div class="metric-bar-fill fill-humidity" id="bar-humidity" style="width: 0%"></div>
-              </div>
-              <div class="metric-sub" id="sub-humidity">Sensor offline</div>
-              <div class="sensor-extra-row">
-                <span id="sub-humidity-risk">Fuel moisture: Normal</span>
-                <span class="badge-sensor-status badge-ok" id="status-humidity">NORMAL</span>
-              </div>
-            </div>
-
-            <!-- 3. Smoke & Flammable Gas (MQ-2) -->
-            <div class="metric-card sensor-card sensor-smoke">
-              <div class="metric-header">
-                <div class="sensor-title-col">
-                  <span class="sensor-icon">💨</span>
-                  <span class="metric-label">SMOKE / GAS (MQ-2)</span>
-                </div>
-                <span class="metric-pin">GPIO 34 ADC</span>
-              </div>
-              <div class="metric-value" id="val-smoke">-- <span class="unit">ADC</span></div>
-              <div class="metric-bar-track">
-                <div class="metric-bar-fill fill-smoke" id="bar-smoke" style="width: 0%"></div>
-              </div>
-              <div class="metric-sub" id="sub-smoke">Sensor offline</div>
-              <div class="sensor-extra-row">
-                <span id="val-smoke-ppm">Est: -- PPM</span>
-                <span class="badge-sensor-status badge-ok" id="status-smoke">CLEAN</span>
-              </div>
-            </div>
-
-            <!-- 4. Optical Flame Detector -->
-            <div class="metric-card sensor-card sensor-flame">
-              <div class="metric-header">
-                <div class="sensor-title-col">
-                  <span class="sensor-icon">🔥</span>
-                  <span class="metric-label">FLAME SENSOR (IR)</span>
-                </div>
-                <span class="metric-pin">GPIO 27</span>
-              </div>
-              <div class="metric-value text-dim" id="val-flame">NOT CONNECTED</div>
-              <div class="metric-bar-track">
-                <div class="metric-bar-fill fill-flame" id="bar-flame" style="width: 0%"></div>
-              </div>
-              <div class="metric-sub" id="sub-flame">Sensor offline</div>
-              <div class="sensor-extra-row">
-                <span id="flame-spectral-tag">Wavelength: 760-1100nm</span>
-                <span class="badge-sensor-status badge-warn" id="status-flame">OFFLINE</span>
-              </div>
-            </div>
-
-            <!-- 5. 4S LiPo Power & Battery System -->
-            <div class="metric-card sensor-card sensor-battery">
-              <div class="metric-header">
-                <div class="sensor-title-col">
-                  <span class="sensor-icon">⚡</span>
-                  <span class="metric-label">POWER &amp; 4S BATTERY</span>
-                </div>
-                <span class="metric-pin">INA219 I2C</span>
-              </div>
-              <div class="metric-value" id="val-batt-pct">-- <span class="unit">%</span></div>
-              <div class="metric-bar-track">
-                <div class="metric-bar-fill fill-batt" id="bar-batt" style="width: 0%"></div>
-              </div>
-              <div class="metric-sub" id="sub-batt-voltage">Pack Voltage: -- V | Current: -- A</div>
-              <!-- 4-Cell breakdown -->
-              <div class="lipo-cells-row">
-                <div class="cell-pill"><span class="cell-lbl">C1</span><span class="cell-v" id="cell-v-1">--V</span></div>
-                <div class="cell-pill"><span class="cell-lbl">C2</span><span class="cell-v" id="cell-v-2">--V</span></div>
-                <div class="cell-pill"><span class="cell-lbl">C3</span><span class="cell-v" id="cell-v-3">--V</span></div>
-                <div class="cell-pill"><span class="cell-lbl">C4</span><span class="cell-v" id="cell-v-4">--V</span></div>
-              </div>
-            </div>
-
-            <!-- 6. GPS Positioning & Nav -->
-            <div class="metric-card sensor-card sensor-gps">
-              <div class="metric-header">
-                <div class="sensor-title-col">
-                  <span class="sensor-icon">🛰️</span>
-                  <span class="metric-label">GPS NAVIGATION</span>
-                </div>
-                <span class="metric-pin">NEO-M8N UART</span>
-              </div>
-              <div class="metric-value text-dim" id="val-coords">NOT CONNECTED</div>
-              <div class="metric-bar-track">
-                <div class="metric-bar-fill fill-gps" id="bar-gps" style="width: 0%"></div>
-              </div>
-              <div class="metric-sub" id="sub-gps">GPS offline</div>
-              <div class="sensor-extra-row">
-                <span id="gps-hdop-val">HDOP: --</span>
-                <span class="badge-sensor-status badge-warn" id="status-gps">NO FIX</span>
-              </div>
-            </div>
-
-            <!-- 7. Barometric Pressure & Density Alt -->
-            <div class="metric-card sensor-card sensor-baro">
-              <div class="metric-header">
-                <div class="sensor-title-col">
-                  <span class="sensor-icon">⏱️</span>
-                  <span class="metric-label">BAROMETRIC PRESSURE</span>
-                </div>
-                <span class="metric-pin">BMP280 I2C</span>
-              </div>
-              <div class="metric-value" id="val-pressure">-- <span class="unit">hPa</span></div>
-              <div class="metric-bar-track">
-                <div class="metric-bar-fill fill-baro" id="bar-pressure" style="width: 0%"></div>
-              </div>
-              <div class="metric-sub" id="sub-pressure">Atmospheric sensor standby</div>
-              <div class="sensor-extra-row">
-                <span id="val-pressure-inhg">-- inHg</span>
-                <span class="badge-sensor-status badge-ok" id="status-baro">CALIBRATED</span>
-              </div>
-            </div>
-
-            <!-- 8. Radio Link & Wi-Fi Quality -->
-            <div class="metric-card sensor-card sensor-rf">
-              <div class="metric-header">
-                <div class="sensor-title-col">
-                  <span class="sensor-icon">📶</span>
-                  <span class="metric-label">RADIO LINK &amp; RSSI</span>
-                </div>
-                <span class="metric-pin">2.4GHz 802.11b/g/n</span>
-              </div>
-              <div class="metric-value" id="val-rssi">-- <span class="unit">dBm</span></div>
-              <div class="metric-bar-track">
-                <div class="metric-bar-fill fill-rssi" id="bar-rssi" style="width: 0%"></div>
-              </div>
-              <div class="metric-sub" id="sub-rssi">Link scanning...</div>
-              <div class="sensor-extra-row">
-                <span id="link-latency-detail">Ping: -- ms</span>
-                <span class="badge-sensor-status badge-warn" id="status-link">DISCONNECTED</span>
-              </div>
-            </div>
-
-          </div>
-
-          <!-- Dual Telemetry & Flight State View -->
-          <div class="dashboard-split-row">
-            <div class="panel-box">
-              <div class="panel-box-header">
-                <h3>DRONE SUBSYSTEM CAPABILITIES</h3>
-                <span class="badge-lock" id="badge-firmware-state">LIVE READY</span>
-              </div>
-              <div class="capability-list">
-                <div class="cap-item">
-                  <span class="cap-name">Manual Flight Controller (Mode 2)</span>
-                  <span class="cap-status cap-on" id="cap-manual">READY (Virtual Sticks)</span>
-                </div>
-                <div class="cap-item">
-                  <span class="cap-name">Autonomous Takeoff &amp; Landing</span>
-                  <span class="cap-status cap-on" id="cap-auto">ACTIVE</span>
-                </div>
-                <div class="cap-item">
-                  <span class="cap-name">Failsafe Return-to-Home (RTH)</span>
-                  <span class="cap-status cap-on" id="cap-rth">GPS ARMED</span>
-                </div>
-                <div class="cap-item">
-                  <span class="cap-name">Dual RGB + Radiometric Thermal Cam</span>
-                  <span class="cap-status cap-on" id="cap-camera">READY (ESP32-CAM)</span>
-                </div>
-                <div class="cap-item">
-                  <span class="cap-name">Onboard Warning Buzzer &amp; Siren</span>
-                  <span class="cap-status cap-on" id="cap-buzzer">ACTIVE (GPIO 26)</span>
-                </div>
-              </div>
-            </div>
-
-            <div class="panel-box">
-              <div class="panel-box-header">
-                <h3>RECENT INCIDENT NOTIFICATIONS</h3>
-                <button class="btn-text-action" id="btn-dash-view-all">View All Alerts</button>
-              </div>
-              <div id="dashboard-recent-alerts" class="recent-alerts-list">
-                <div class="empty-state">No active fire or smoke alerts recorded.</div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- ======================================================= -->
-        <!-- SCREEN 2: AI CAM STREAM — ACTUAL ESP32-CAM VIDEO & YOLO -->
-        <!-- ======================================================= -->
-        <section id="screen-aistream" class="screen-view">
-          <div class="view-header">
-            <div>
-              <div class="cockpit-title-row" style="display: flex; align-items: center; gap: 10px;">
-                <h2>AI Cam Stream — Actual ESP32-CAM Video</h2>
-                <span class="pro-tag" style="background: rgba(34, 197, 94, 0.2); color: #22c55e; border: 1px solid #22c55e; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: bold;">TY-OV3660 ACTIVE</span>
-              </div>
-              <p class="section-desc">Wireless live video stream directly from AI-Thinker ESP32-CAM (SoftAP SSID: <code>FIRE-GUARDIAN-CAM</code>, IP: <code>http://192.168.4.1/stream</code>) with real-time YOLO object detection.</p>
-            </div>
-            <div class="view-actions">
-              <button id="btn-toggle-camera-ai" class="btn-toggle" style="background: #2563eb; color: #fff; font-weight: 700;">▶ START STREAM</button>
-              <button id="btn-reconnect-stream-ai" class="btn-secondary" title="Force Stream Reconnect">🔄 Reconnect</button>
-              <button id="btn-toggle-annotated-ai" class="btn-toggle active">Overlay: ANNOTATED HUD</button>
-              <button id="btn-camera-fullscreen-ai" class="btn-secondary">⛶ Fullscreen</button>
-              <button id="btn-cam-snapshot-ai" class="btn-secondary">📸 Snapshot</button>
-              <a href="http://localhost:8000/docs" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="text-decoration: none; display: inline-flex; align-items: center; gap: 4px; font-size: 12px;">
-                <span>📖</span> Docs
-              </a>
-            </div>
-          </div>
-
-          <!-- Monitoring Statistics Cards Bar -->
-          <div class="metric-grid" style="grid-template-columns: repeat(6, 1fr); margin-bottom: 16px;">
-            <div class="metric-card">
-              <div class="metric-header">
-                <span class="metric-label">TOTAL DETECTIONS</span>
-                <span class="metric-pin">ALL CLASSES</span>
-              </div>
-              <div class="metric-value" id="stat-total-detections-ai">0</div>
-              <div class="metric-sub" id="stat-total-sub-ai">Patrol scanning</div>
-            </div>
-
-            <div class="metric-card">
-              <div class="metric-header">
-                <span class="metric-label">PEOPLE DETECTED</span>
-                <span class="metric-pin">CLASS 0</span>
-              </div>
-              <div class="metric-value" style="color: #22c55e;" id="stat-people-detected-ai">0</div>
-              <div class="metric-sub" id="stat-people-sub-ai">Ground personnel</div>
-            </div>
-
-            <div class="metric-card">
-              <div class="metric-header">
-                <span class="metric-label">WILDLIFE SPECIES</span>
-                <span class="metric-pin">MULTI-SPECIES</span>
-              </div>
-              <div class="metric-value" style="color: #00d4ff;" id="stat-animals-detected-ai">0</div>
-              <div class="metric-sub" id="stat-animals-sub-ai">Elephant, Bear, Deer, etc.</div>
-            </div>
-
-            <div class="metric-card" id="card-fire-stat-ai">
-              <div class="metric-header">
-                <span class="metric-label">FIRE DETECTIONS</span>
-                <span class="metric-pin" style="color: #ef4444;">HAZARD</span>
-              </div>
-              <div class="metric-value" style="color: #ef4444;" id="stat-fire-detected-ai">0</div>
-              <div class="metric-sub" id="stat-fire-sub-ai">Active flame</div>
-            </div>
-
-            <div class="metric-card" id="card-smoke-stat-ai">
-              <div class="metric-header">
-                <span class="metric-label">SMOKE PLUMES</span>
-                <span class="metric-pin" style="color: #f59e0b;">HAZARD</span>
-              </div>
-              <div class="metric-value" style="color: #f59e0b;" id="stat-smoke-detected-ai">0</div>
-              <div class="metric-sub" id="stat-smoke-sub-ai">Smoldering plume</div>
-            </div>
-
-            <div class="metric-card">
-              <div class="metric-header">
-                <span class="metric-label">STREAM UPTIME</span>
-                <span class="metric-pin">LINK</span>
-              </div>
-              <div class="metric-value" style="font-size: 18px;" id="stat-camera-uptime-ai">00:00:00</div>
-              <div class="metric-sub" id="cam-status-text-ai">Ready to stream</div>
-            </div>
-          </div>
-
-          <!-- Live Video Viewport Container -->
-          <div class="camera-canvas-container" id="camera-viewport-container-ai" style="background: #000; min-height: 520px; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; border-radius: 8px; overflow: hidden; border: 1px solid var(--border-subtle);">
-            <img id="drone-live-stream-img-ai" src="" style="width: 100%; height: 100%; max-height: 540px; object-fit: contain; border-radius: 8px; display: none;" alt="Live ESP32-CAM Feed" onerror="this.style.display='none'; document.getElementById('cam-fallback-box-ai').style.display='flex';">
-            
-            <!-- Fallback Standby Box if camera or backend is not reachable -->
-            <div id="cam-fallback-box-ai" style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px; text-align: center;">
-              <span style="font-size: 42px; margin-bottom: 12px;">📡</span>
-              <h3 style="color: #00d4ff; margin-bottom: 8px; font-size: 18px;">ESP32-CAM Live Video Stream Standby</h3>
-              <p style="color: #cbd5e1; max-width: 580px; font-size: 13px; line-height: 1.6; margin-bottom: 16px;">
-                The video stream comes directly from the AI-Thinker ESP32-CAM with TY-OV3660 camera.
-                Connect your laptop or mobile device Wi-Fi to:
-              </p>
-              <div style="background: #0b1322; padding: 12px 24px; border-radius: 8px; border: 1px solid #1e293b; margin-bottom: 16px; font-family: monospace; font-size: 13px; color: #38bdf8;">
-                Wi-Fi SSID: <strong>FIRE-GUARDIAN-CAM</strong> &nbsp;|&nbsp; Stream: <strong>http://192.168.4.1/stream</strong>
-              </div>
-              <p style="color: #8a96aa; max-width: 540px; font-size: 12px; line-height: 1.5; margin-bottom: 18px;">
-                If running the local YOLO AI vision inference service on this laptop, launch:
-              </p>
-              <div style="background: #111722; padding: 10px 20px; border-radius: 8px; border: 1px solid #273549; margin-bottom: 18px; font-family: monospace; color: #22c55e; font-size: 13px; user-select: all; font-weight: bold;">
-                python3 -m ai_pipeline.service.main
-              </div>
-              <div style="display: flex; gap: 12px; flex-wrap: wrap; justify-content: center;">
-                <button id="btn-retry-stream-direct" class="btn-primary" style="padding: 10px 20px; font-weight: 600;">
-                  🔄 Retry Direct ESP32-CAM (192.168.4.1)
-                </button>
-                <button id="btn-retry-stream-8000" class="btn-secondary" style="padding: 10px 20px;">
-                  ⚡ Connect via AI Backend (:8000)
-                </button>
-                <button id="btn-retry-stream-5050" class="btn-secondary" style="padding: 10px 20px;">
-                  🚀 Try Port 5050 Feed
-                </button>
-              </div>
-            </div>
-
-            <!-- Overlaid Tactical HUD -->
-            <div class="camera-hud-overlay" style="pointer-events: none;">
-              <div class="hud-top-left">
-                <span class="rec-dot" id="hud-rec-dot-ai"></span>
-                <span id="cam-connection-badge-ai" style="background: #22c55e; color: #000; padding: 2px 6px; border-radius: 4px; font-weight: bold; margin-right: 6px; font-size: 10px;">LIVE STREAM</span>
-                <span id="hud-source-label-ai">ESP32-CAM (TY-OV3660)</span>
-                <span class="fps-tag" id="cam-fps-badge-ai">30.0 FPS</span>
-              </div>
-              <div class="hud-top-right">
-                <span id="cam-res-badge-ai" style="background: rgba(0,0,0,0.6); padding: 3px 8px; border-radius: 4px; margin-right: 8px; font-family: monospace; font-size: 11px;">640x480 VGA</span>
-                <span id="cam-frame-age-ai" style="background: rgba(0,0,0,0.6); padding: 3px 8px; border-radius: 4px; font-family: monospace; font-size: 11px;">AGE: 10ms</span>
-              </div>
-              <div class="hud-center-crosshair">
-                <div class="cross-line cross-h"></div>
-                <div class="cross-line cross-v"></div>
-                <div class="cross-box"></div>
-              </div>
-              <div class="hud-bottom-bar">
-                <div id="ai-detection-tag-ai" class="detection-pill">AI INFERENCE: PATROL (NORMAL)</div>
-                <div class="hud-drone-stats">
-                  <span id="ai-targets-summary-ai" style="margin-right: 8px; font-weight: bold;">TARGETS: 0</span>
-                  <span id="ai-persistence-tag-ai">VERIFYING: [0/6]</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Camera Stream Controls Bar -->
-          <div class="camera-controls-bar" style="margin-top: 14px; flex-wrap: wrap; gap: 16px;">
-            <div class="control-item">
-              <label>Stream Source:</label>
-              <select id="select-cam-source-ai" class="tactical-select">
-                <option value="esp32_cam" selected>📡 Direct AI-Thinker ESP32-CAM (http://192.168.4.1/stream)</option>
-                <option value="fastapi_proxy">⚡ AI Vision Backend Proxy (http://localhost:8000)</option>
-                <option value="flask_gcs">🐍 Flask GCS Feed (http://localhost:5050)</option>
-              </select>
-            </div>
-            <div class="control-item" id="esp32-url-group-ai" style="display: flex;">
-              <label>Camera Stream Endpoint:</label>
-              <input type="text" id="input-esp32-url-ai" class="tactical-select" style="min-width: 240px; font-family: monospace; font-size: 12px;" value="http://192.168.4.1/stream">
-              <button id="btn-apply-esp32-url-ai" class="btn-primary" style="padding: 6px 12px; font-size: 12px;">Apply URL</button>
-            </div>
-            <div class="control-item">
-              <label>AI Backend URL:</label>
-              <input type="text" id="input-backend-url-ai" class="tactical-select" style="width: 170px; font-family: monospace; font-size: 12px;" value="http://localhost:8000">
-            </div>
-            <div class="control-item">
-              <label>Payload Spray:</label>
-              <button id="btn-water-spray-ai" class="btn-secondary" style="padding: 6px 14px; font-weight: 700; color: #ef4444; border-color: #ef4444;" disabled>Water Spray (DISARMED)</button>
-            </div>
-          </div>
-
-          <!-- AI Detection Status & Thresholds Panel -->
-          <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 16px; margin-top: 16px;">
-            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;">
-              <div class="metric-card" id="status-card-person-ai" style="border-left: 3px solid #22c55e;">
-                <div class="metric-header">
-                  <span class="metric-label">👤 PERSON STATUS</span>
-                </div>
-                <div class="metric-value" style="font-size: 18px; color: #22c55e;" id="val-status-person-ai">CLEAR</div>
-                <div class="metric-sub" id="sub-status-person-ai">Count: 0</div>
-              </div>
-
-              <div class="metric-card" id="status-card-animal-ai" style="border-left: 3px solid #00d4ff;">
-                <div class="metric-header">
-                  <span class="metric-label">🐾 WILDLIFE / SPECIES</span>
-                </div>
-                <div class="metric-value" style="font-size: 18px; color: #00d4ff;" id="val-status-animal-ai">CLEAR</div>
-                <div class="metric-sub" id="sub-status-animal-ai">Species: None</div>
-              </div>
-
-              <div class="metric-card" id="status-card-fire-ai" style="border-left: 3px solid #ef4444;">
-                <div class="metric-header">
-                  <span class="metric-label">🔥 FIRE HAZARD</span>
-                </div>
-                <div class="metric-value" style="font-size: 18px; color: #ef4444;" id="val-status-fire-ai">CLEAR</div>
-                <div class="metric-sub" id="sub-status-fire-ai">Thermal lock: None</div>
-              </div>
-
-              <div class="metric-card" id="status-card-smoke-ai" style="border-left: 3px solid #f59e0b;">
-                <div class="metric-header">
-                  <span class="metric-label">💨 SMOKE HAZARD</span>
-                </div>
-                <div class="metric-value" style="font-size: 18px; color: #f59e0b;" id="val-status-smoke-ai">CLEAR</div>
-                <div class="metric-sub" id="sub-status-smoke-ai">Plume index: Normal</div>
-              </div>
-            </div>
-
-            <!-- Per-Class Confidence Threshold Controls -->
-            <div class="metric-card" style="padding: 14px 18px;">
-              <div class="metric-header" style="margin-bottom: 8px;">
-                <span class="metric-label">CONFIDENCE THRESHOLDS</span>
-                <button id="btn-save-thresholds-ai" class="btn-text-action" style="font-size: 11px;">Update</button>
-              </div>
-              <div style="display: flex; flex-direction: column; gap: 8px; font-size: 11px;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                  <span>🔥 Fire Conf:</span>
-                  <input type="range" id="thresh-fire-ai" min="15" max="90" value="30" style="width: 110px;">
-                  <span id="val-thresh-fire-ai" style="font-family: monospace; width: 32px; text-align: right;">30%</span>
-                </div>
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                  <span>💨 Smoke Conf:</span>
-                  <input type="range" id="thresh-smoke-ai" min="15" max="90" value="30" style="width: 110px;">
-                  <span id="val-thresh-smoke-ai" style="font-family: monospace; width: 32px; text-align: right;">30%</span>
-                </div>
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                  <span>👤 Person Conf:</span>
-                  <input type="range" id="thresh-person-ai" min="20" max="90" value="45" style="width: 110px;">
-                  <span id="val-thresh-person-ai" style="font-family: monospace; width: 32px; text-align: right;">45%</span>
-                </div>
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                  <span>🐾 Animal Conf:</span>
-                  <input type="range" id="thresh-animal-ai" min="20" max="90" value="40" style="width: 110px;">
-                  <span id="val-thresh-animal-ai" style="font-family: monospace; width: 32px; text-align: right;">40%</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Detection Event History & Alerts Table -->
-          <div class="panel-box" style="margin-top: 16px;">
-            <div class="panel-box-header" style="display: flex; justify-content: space-between; align-items: center;">
-              <div>
-                <h3>LIVE DETECTION EVENT HISTORY & ALERTS</h3>
-                <p style="color: #8a96aa; font-size: 12px; margin-top: 2px;">Chronological verified detections with cooldown protection.</p>
-              </div>
-              <div style="display: flex; gap: 10px;">
-                <button id="btn-test-alert-ai" class="btn-secondary" style="padding: 6px 12px; font-size: 11px;">🔔 Test Alert Buzzer</button>
-                <button id="btn-clear-alerts-ai" class="btn-secondary" style="padding: 6px 12px; font-size: 11px;">🧹 Clear Alerts</button>
-              </div>
-            </div>
-            <div class="table-container" style="max-height: 260px; overflow-y: auto;">
-              <table class="tactical-table">
-                <thead>
-                  <tr>
-                    <th># ID</th>
-                    <th>TIMESTAMP</th>
-                    <th>TARGET CLASS / SPECIES</th>
-                    <th>CATEGORY</th>
-                    <th>CONFIDENCE</th>
-                    <th>GPS LOCATION</th>
-                    <th>SEVERITY</th>
-                    <th>STATUS</th>
-                  </tr>
-                </thead>
-                <tbody id="detection-history-tbody-ai">
-                  <tr>
-                    <td colspan="8" style="text-align: center; color: #8a96aa; padding: 24px;">
-                      No detection events recorded yet. Video stream active.
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-
-        <!-- ======================================================= -->
-        <!-- SCREEN 3: THERMAL CAMERA — PSEUDO-THERMAL & WILDLIFE DANGER -->
-        <!-- ======================================================= -->
-        <section id="screen-thermal" class="screen-view">
-          <div class="view-header">
-            <div>
-              <div class="cockpit-title-row" style="display: flex; align-items: center; gap: 10px;">
-                <h2>Thermal Camera — Pseudo-Thermal AI Visualization</h2>
-                <span class="pro-tag" style="background: rgba(245, 158, 11, 0.2); color: #f59e0b; border: 1px solid #f59e0b; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: bold;">LUMINANCE HEATMAP</span>
-              </div>
-              <p class="section-desc">Real-time false-color thermal gradient derived from live ESP32-CAM RGB video with species detection and wildlife danger assessment.</p>
-            </div>
-            <div class="view-actions">
-              <label class="palette-label" style="font-size: 12px; color: #8a96aa;">Palette:</label>
-              <select id="select-thermal-palette" class="tactical-select">
-                <option value="ironbow" selected>Ironbow (Ember / Blue / White)</option>
-                <option value="inferno">Inferno (Black / Purple / Yellow)</option>
-                <option value="rainbow">Rainbow / Jet (Blue / Green / Red)</option>
-                <option value="whitehot">White Hot (Monochrome)</option>
-              </select>
-              <div class="view-toggle-btns" style="display: flex; gap: 6px;">
-                <button id="btn-thermal-view-dual" class="btn-toggle active" style="font-size: 11px; padding: 6px 10px;">Split Side-by-Side</button>
-                <button id="btn-thermal-view-pseudo" class="btn-toggle" style="font-size: 11px; padding: 6px 10px;">Thermal Only</button>
-                <button id="btn-thermal-view-rgb" class="btn-toggle" style="font-size: 11px; padding: 6px 10px;">RGB Only</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- HARDWARE LIMITATION NOTICE (MANDATORY REQUIREMENT) -->
-          <div class="thermal-limitation-notice" style="background: linear-gradient(135deg, rgba(245, 158, 11, 0.12) 0%, rgba(15, 23, 42, 0.95) 100%); border: 1px solid rgba(245, 158, 11, 0.4); border-left: 4px solid #f59e0b; border-radius: 8px; padding: 14px 18px; margin-bottom: 16px;">
-            <div style="display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
-              <div style="flex: 1; min-width: 280px;">
-                <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
-                  <span style="background: #f59e0b; color: #000; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 4px; letter-spacing: 0.5px;">HARDWARE LIMITATION NOTICE</span>
-                  <strong style="color: #fbbf24; font-size: 14px;">PSEUDO-THERMAL / RGB-DERIVED VISUALIZATION</strong>
-                </div>
-                <p style="color: #cbd5e1; font-size: 12px; line-height: 1.5; margin: 0;">
-                  This heat visualization is mathematically synthesized from the live AI-Thinker ESP32-CAM RGB video frames by calculating optical pixel luminance and mapping visual energy gradients onto thermal palettes. 
-                  <strong>This view represents optical intensity and scene contrast, NOT calibrated radiometric Celsius temperatures.</strong>
-                </p>
-              </div>
-              <div style="display: flex; flex-direction: column; align-items: flex-end; justify-content: center; background: rgba(0,0,0,0.4); padding: 8px 14px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.08);">
-                <span style="font-size: 10px; color: #94a3b8; font-family: monospace;">RADIOMETRIC SENSOR INTERFACE (MLX90640 / FLIR LEPTON)</span>
-                <span id="thermal-hw-status" style="color: #ef4444; font-size: 12px; font-weight: bold; font-family: monospace; display: flex; align-items: center; gap: 6px; margin-top: 3px;">
-                  <span style="width: 7px; height: 7px; background: #ef4444; border-radius: 50%; display: inline-block;"></span>
-                  TEMPERATURE: SENSOR UNAVAILABLE
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Dual Video & Thermal Display Container -->
-          <div id="thermal-display-container" style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 16px;">
-            <!-- Left Viewport: Live Camera RGB Stream -->
-            <div id="thermal-rgb-viewport" class="camera-canvas-container" style="background: #000; min-height: 380px; position: relative; border-radius: 8px; overflow: hidden; border: 1px solid var(--border-subtle); display: flex; align-items: center; justify-content: center;">
-              <img id="thermal-rgb-img" src="" style="width: 100%; height: 100%; object-fit: contain; display: none;" alt="Live RGB Camera Feed" onerror="this.src=''; this.style.display='none'; document.getElementById('thermal-rgb-fallback').style.display='flex';">
-              <div id="thermal-rgb-fallback" style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center;">
-                <span style="font-size: 32px; margin-bottom: 8px;">📷</span>
-                <span style="color: #94a3b8; font-size: 13px;">ESP32-CAM RGB Video Standby</span>
-                <span style="color: #64748b; font-size: 11px; margin-top: 4px;">Connect Wi-Fi to FIRE-GUARDIAN-CAM</span>
-              </div>
-              <div style="position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,0.7); padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: bold; color: #22c55e;">
-                SOURCE: LIVE RGB CAM
-              </div>
-            </div>
-
-            <!-- Right Viewport: Real-time Pseudo-Thermal Heatmap Canvas -->
-            <div id="thermal-pseudo-viewport" class="camera-canvas-container" style="background: #000; min-height: 380px; position: relative; border-radius: 8px; overflow: hidden; border: 1px solid var(--border-subtle); display: flex; align-items: center; justify-content: center;">
-              <canvas id="canvas-thermal-pseudo" width="640" height="480" style="width: 100%; height: 100%; object-fit: contain;"></canvas>
-              
-              <!-- Thermal Legend Bar Overlay -->
-              <div class="thermal-legend-bar" style="position: absolute; bottom: 12px; right: 12px; width: 230px; background: rgba(0,0,0,0.8); padding: 8px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1);">
-                <div style="display: flex; justify-content: space-between; font-size: 9px; color: #94a3b8; margin-bottom: 4px; font-family: monospace;">
-                  <span>OPTICAL LUMINANCE</span>
-                  <span id="thermal-palette-name-tag">IRONBOW</span>
-                </div>
-                <div class="legend-scale" id="thermal-legend-gradient" style="height: 10px; border-radius: 3px; background: linear-gradient(90deg, #05051a 0%, #1e1b4b 20%, #4338ca 40%, #e11d48 65%, #f59e0b 85%, #ffffff 100%);"></div>
-                <div class="legend-labels" style="display: flex; justify-content: space-between; font-size: 9px; font-family: monospace; color: #94a3b8; margin-top: 4px;">
-                  <span>0% AMBIENT</span>
-                  <span>25%</span>
-                  <span>50%</span>
-                  <span>75%</span>
-                  <span>100% PEAK</span>
-                </div>
-              </div>
-
-              <div style="position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,0.7); padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: bold; color: #f59e0b;">
-                PSEUDO-THERMAL HEATMAP (LUMINANCE)
-              </div>
-            </div>
-          </div>
-
-          <!-- Controls Strip for Hotspot Threshold & Sensitivity -->
-          <div class="camera-controls-bar" style="margin-bottom: 16px; flex-wrap: wrap; gap: 16px;">
-            <div class="control-item">
-              <label>Luminance Hotspot Threshold:</label>
-              <input type="range" id="slider-temp-thresh" min="30" max="95" value="70">
-              <span id="val-temp-threshold" style="font-family: monospace; font-size: 13px; color: #f59e0b;">70% Peak</span>
-            </div>
-            <div class="control-item">
-              <label>Heatmap Sensitivity:</label>
-              <input type="range" id="slider-thermal-gain" min="50" max="200" value="100">
-              <span id="val-thermal-gain" style="font-family: monospace; font-size: 13px;">1.0x Gain</span>
-            </div>
-            <div class="control-item" style="margin-left: auto;">
-              <span style="font-size: 11px; color: #8a96aa; font-family: monospace;">True Temperature Pyrometry: <strong style="color: #ef4444;">SENSOR UNAVAILABLE</strong></span>
-            </div>
-          </div>
-
-          <!-- AI Species Detection & Intelligent Wildlife Danger Assessment -->
-          <div class="panel-box" style="margin-bottom: 16px;">
-            <div class="panel-box-header" style="display: flex; justify-content: space-between; align-items: center;">
-              <div>
-                <div style="display: flex; align-items: center; gap: 8px;">
-                  <span style="font-size: 18px;">🐾</span>
-                  <h3 style="margin: 0;">AI SPECIES DETECTION &amp; WILDLIFE DANGER ASSESSMENT</h3>
-                </div>
-                <p style="color: #8a96aa; font-size: 12px; margin-top: 2px;">
-                  Real-time aerial wildlife intelligence detecting: Elephant, Deer, Tiger, Leopard, Bear, Wild Boar, Human, and other forest fauna.
-                </p>
-              </div>
-              <div id="ai-model-status-pill" style="background: rgba(34, 197, 94, 0.15); border: 1px solid #22c55e; color: #22c55e; padding: 4px 10px; border-radius: 4px; font-size: 11px; font-weight: bold; font-family: monospace;">
-                MODEL STATUS: READY
-              </div>
-            </div>
-
-            <!-- Active Wildlife Targets Table -->
-            <div class="table-container" style="overflow-x: auto;">
-              <table class="tactical-table">
-                <thead>
-                  <tr>
-                    <th>SPECIES</th>
-                    <th>CONFIDENCE</th>
-                    <th>THREAT CATEGORY</th>
-                    <th>THREAT REASON</th>
-                    <th>DETECTION TIME</th>
-                    <th>RECOMMENDED SAFETY ACTION</th>
-                    <th>DISTANCE</th>
-                  </tr>
-                </thead>
-                <tbody id="wildlife-threat-tbody">
-                  <tr>
-                    <td colspan="7" style="text-align: center; color: #8a96aa; padding: 24px;">
-                      Scanning forest canopy for wildlife species. No hazardous fauna in immediate FOV.
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-
-        <!-- ======================================================= -->
-        <!-- SCREEN 4: SENSOR MONITORING — REAL-TIME HARDWARE INTEGRATION -->
-        <!-- ======================================================= -->
-        <section id="screen-diagnostics" class="screen-view">
-          <div class="view-header">
-            <div>
-              <div class="cockpit-title-row" style="display: flex; align-items: center; gap: 10px;">
-                <h2>Sensor Monitoring — Real-Time Hardware Integration</h2>
-                <span class="pro-tag" style="background: rgba(0, 212, 255, 0.2); color: #00d4ff; border: 1px solid #00d4ff; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: bold;">ESP32 DEVKIT</span>
-              </div>
-              <p class="section-desc">Direct environmental telemetry from onboard ESP32 DevKit hardware (MQ-2 Smoke, Optical Flame Sensor, Hardware Buzzer, NEO-7M GPS, LCD 16x2).</p>
-            </div>
-            <div class="view-actions">
-              <span id="esp32-hw-conn-badge" style="background: rgba(239, 68, 68, 0.2); color: #ef4444; border: 1px solid #ef4444; padding: 5px 12px; border-radius: 4px; font-size: 11px; font-weight: bold; font-family: monospace;">
-                ESP32: DISCONNECTED
-              </span>
-              <button id="btn-sync-sensors" class="btn-secondary" style="padding: 6px 12px; font-size: 12px;">🔄 Refresh Telemetry</button>
-            </div>
-          </div>
-
-          <!-- Hardware Telemetry Cards Grid -->
-          <div class="diagnostics-grid" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 20px;">
-            
-            <!-- 1. MQ-2 SMOKE SENSOR (GPIO 34 AO) -->
-            <div class="diag-card" id="card-sensor-mq2" style="background: #0d131f; border: 1px solid var(--border-subtle); border-radius: 8px; padding: 16px;">
-              <div class="diag-card-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                <div>
-                  <h4 style="margin: 0; font-size: 15px; color: #fff;">MQ-2 Smoke &amp; Gas Sensor</h4>
-                  <span style="font-size: 11px; color: #8a96aa; font-family: monospace;">GPIO 34 (AO) &bull; 12-Bit ADC</span>
-                </div>
-                <span class="badge-sensor-status badge-ok" id="status-smoke-badge" style="background: #22c55e; color: #000; padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: bold;">SAFE</span>
-              </div>
-              <div style="margin: 14px 0;">
-                <div style="display: flex; justify-content: space-between; align-items: baseline;">
-                  <span style="font-size: 11px; color: #8a96aa;">RAW ANALOG READING:</span>
-                  <span id="val-mq2-raw-ao" style="font-size: 26px; font-family: monospace; font-weight: 800; color: #00d4ff;">-- <span style="font-size: 14px; color: #8a96aa;">/ 4095</span></span>
-                </div>
-                <div class="metric-bar-track" style="margin-top: 8px; height: 10px; background: #162032; border-radius: 5px; overflow: hidden;">
-                  <div class="metric-bar-fill" id="bar-mq2-fill" style="width: 0%; height: 100%; background: #22c55e; transition: width 0.3s ease;"></div>
-                </div>
-              </div>
-              
-              <!-- Configurable Smoke Threshold Controls -->
-              <div style="background: #111a2c; padding: 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.06); margin-top: 12px;">
-                <span style="font-size: 10px; color: #8a96aa; font-weight: bold; letter-spacing: 0.5px; display: block; margin-bottom: 8px;">CONFIGURABLE SAFETY THRESHOLDS:</span>
-                <div style="display: flex; flex-direction: column; gap: 8px; font-size: 11px;">
-                  <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="color: #fbbf24;">Warning Level:</span>
-                    <input type="range" id="slider-smoke-warn" min="400" max="2500" value="1200" style="width: 110px;">
-                    <span id="val-smoke-warn-thresh" style="font-family: monospace; width: 44px; text-align: right; color: #fbbf24;">1200</span>
-                  </div>
-                  <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="color: #ef4444;">Critical Level:</span>
-                    <input type="range" id="slider-smoke-crit" min="1500" max="3800" value="2400" style="width: 110px;">
-                    <span id="val-smoke-crit-thresh" style="font-family: monospace; width: 44px; text-align: right; color: #ef4444;">2400</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- 2. FLAME SENSOR (GPIO 27 DO) -->
-            <div class="diag-card" id="card-sensor-flame" style="background: #0d131f; border: 1px solid var(--border-subtle); border-radius: 8px; padding: 16px;">
-              <div class="diag-card-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                <div>
-                  <h4 style="margin: 0; font-size: 15px; color: #fff;">Optical Flame Detector</h4>
-                  <span style="font-size: 11px; color: #8a96aa; font-family: monospace;">GPIO 27 (DO) &bull; Active-LOW</span>
-                </div>
-                <span class="badge-sensor-status badge-ok" id="status-flame-badge" style="background: #22c55e; color: #000; padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: bold;">NOT DETECTED</span>
-              </div>
-              <div style="margin: 20px 0; text-align: center;">
-                <div id="flame-sensor-icon" style="font-size: 44px; margin-bottom: 8px; filter: grayscale(1); opacity: 0.5;">🔥</div>
-                <div id="flame-sensor-state-text" style="font-size: 18px; font-weight: bold; color: #22c55e;">CLEAR (NO FLAME)</div>
-                <div style="font-size: 11px; color: #8a96aa; margin-top: 4px;">Optical Band: 760nm - 1100nm IR spectrum</div>
-              </div>
-              <table class="diag-table" style="width: 100%; font-size: 11px; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 8px;">
-                <tr><td style="color:#8a96aa;">Digital Pin Level:</td><td id="val-flame-pin-level" style="font-family:monospace; text-align:right;">HIGH (3.3V)</td></tr>
-                <tr><td style="color:#8a96aa;">Trigger Polarity:</td><td style="font-family:monospace; text-align:right; color:#00d4ff;">Active-LOW (0V = Flame)</td></tr>
-              </table>
-            </div>
-
-            <!-- 3. EMERGENCY ALARM BUZZER (GPIO 25) -->
-            <div class="diag-card" id="card-sensor-buzzer" style="background: #0d131f; border: 1px solid var(--border-subtle); border-radius: 8px; padding: 16px;">
-              <div class="diag-card-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                <div>
-                  <h4 style="margin: 0; font-size: 15px; color: #fff;">Emergency Alarm Buzzer</h4>
-                  <span style="font-size: 11px; color: #8a96aa; font-family: monospace;">GPIO 25 &bull; Hardware Output</span>
-                </div>
-                <span class="badge-sensor-status badge-ok" id="status-buzzer-badge" style="background: rgba(255,255,255,0.1); color: #8a96aa; padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: bold;">OFF</span>
-              </div>
-              <div style="margin: 20px 0; text-align: center;">
-                <div id="buzzer-sensor-icon" style="font-size: 44px; margin-bottom: 8px;">🔇</div>
-                <div id="val-buzzer-state-text" style="font-size: 18px; font-weight: bold; color: #8a96aa;">BUZZER: OFF (SILENT)</div>
-                <div style="font-size: 11px; color: #8a96aa; margin-top: 4px;">Hardware Alarm Siren on ESP32</div>
-              </div>
-              <div style="display: flex; gap: 8px; margin-top: 14px;">
-                <button id="btn-trigger-hardware-buzzer" class="btn-secondary" style="flex: 1; padding: 8px; font-size: 11px; font-weight: bold;">🔔 Trigger Hardware Siren</button>
-              </div>
-            </div>
-
-            <!-- 4. NEO-7M GPS RECEIVER (GPIO 16 RX / GPIO 17 TX) -->
-            <div class="diag-card" id="card-sensor-gps" style="background: #0d131f; border: 1px solid var(--border-subtle); border-radius: 8px; padding: 16px;">
-              <div class="diag-card-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                <div>
-                  <h4 style="margin: 0; font-size: 15px; color: #fff;">NEO-7M GPS Receiver</h4>
-                  <span style="font-size: 11px; color: #8a96aa; font-family: monospace;">UART2 &bull; GPIO 16 (RX), GPIO 17 (TX)</span>
-                </div>
-                <span class="badge-sensor-status badge-ok" id="status-gps-diag-badge" style="background: rgba(239, 68, 68, 0.2); color: #ef4444; padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: bold;">OFFLINE</span>
-              </div>
-              <table class="diag-table" style="width: 100%; font-size: 12px; line-height: 1.8;">
-                <tr><td style="color:#8a96aa;">Latitude:</td><td id="diag-gps-lat" style="font-family:monospace; text-align:right; font-weight:bold;">--</td></tr>
-                <tr><td style="color:#8a96aa;">Longitude:</td><td id="diag-gps-lon" style="font-family:monospace; text-align:right; font-weight:bold;">--</td></tr>
-                <tr><td style="color:#8a96aa;">Satellites:</td><td id="diag-gps-sat-count" style="font-family:monospace; text-align:right; color:#00d4ff;">-- Locked</td></tr>
-                <tr><td style="color:#8a96aa;">GPS Link Status:</td><td id="diag-gps-fix-type" style="font-family:monospace; text-align:right; color:#ef4444;">Awaiting Lock</td></tr>
-              </table>
-            </div>
-
-            <!-- 5. AUTONOMOUS SAFETY INTERLOCK (OR LOGIC) -->
-            <div class="diag-card" id="card-sensor-safety" style="background: #0d131f; border: 1px solid var(--border-subtle); border-radius: 8px; padding: 16px;">
-              <div class="diag-card-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                <div>
-                  <h4 style="margin: 0; font-size: 15px; color: #fff;">Autonomous Safety Interlock</h4>
-                  <span style="font-size: 11px; color: #8a96aa; font-family: monospace;">Hardware Logic &bull; Zero Delay Loop</span>
-                </div>
-                <span class="badge-sensor-status badge-ok" id="status-safety-badge" style="background: #22c55e; color: #000; padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: bold;">ACTIVE</span>
-              </div>
-              
-              <div style="background: #0b1322; border: 1px solid #1e293b; border-radius: 6px; padding: 12px; margin: 10px 0; font-family: monospace; font-size: 12px; color: #38bdf8; line-height: 1.6;">
-                <div style="color: #94a3b8; font-size: 10px; margin-bottom: 4px;">FIRMWARE INTERLOCK FORMULA:</div>
-                <code>danger = (flame == LOW || mq2 &gt;= 1800);</code>
-                <div style="margin-top: 6px; color: #22c55e;">digitalWrite(PIN_BUZZER, danger ? HIGH : LOW);</div>
-              </div>
-              <div style="font-size: 11px; color: #8a96aa; text-align: center; margin-top: 6px;">
-                Runs 100% autonomously on ESP32 without relying on Wi-Fi or cloud
-              </div>
-            </div>
-
-            <!-- 6. ESP32 CONNECTION & SYSTEM HEALTH -->
-            <div class="diag-card" id="card-sensor-system" style="background: #0d131f; border: 1px solid var(--border-subtle); border-radius: 8px; padding: 16px;">
-              <div class="diag-card-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                <div>
-                  <h4 style="margin: 0; font-size: 15px; color: #fff;">ESP32 DevKit Link Health</h4>
-                  <span style="font-size: 11px; color: #8a96aa; font-family: monospace;">Firmware: v1.1.0</span>
-                </div>
-                <span class="badge-sensor-status" id="badge-system-link" style="background: rgba(239, 68, 68, 0.2); color: #ef4444; padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: bold;">OFFLINE</span>
-              </div>
-              <table class="diag-table" style="width: 100%; font-size: 12px; line-height: 1.8;">
-                <tr><td style="color:#8a96aa;">ESP32 Connection:</td><td id="diag-esp-link-state" style="font-family:monospace; text-align:right; color:#ef4444; font-weight:bold;">DISCONNECTED</td></tr>
-                <tr><td style="color:#8a96aa;">Last Update:</td><td id="diag-sensor-last-ts" style="font-family:monospace; text-align:right; font-size:11px;">--</td></tr>
-                <tr><td style="color:#8a96aa;">Link Transport:</td><td style="font-family:monospace; text-align:right;">WebSocket / USB Serial</td></tr>
-                <tr><td style="color:#8a96aa;">Telemetry Status:</td><td id="diag-telemetry-status" style="font-family:monospace; text-align:right; color:#8a96aa;">Awaiting Packets</td></tr>
-              </table>
-            </div>
-
-          </div>
-        </section>
-
-<section id="screen-map" class="screen-view">
-          <div class="view-header">
-            <div>
-              <h2>Tactical Wildfire GPS Map</h2>
-              <p class="section-desc">Interactive geo-referenced map plotting live drone position, flight perimeter, and fire incident markers.</p>
-            </div>
-            <div class="view-actions">
-              <button id="btn-map-center-drone" class="btn-secondary">Center on Drone</button>
-              <button id="btn-map-clear-pins" class="btn-secondary">Clear Old Markers</button>
-            </div>
-          </div>
-
-          <div class="tactical-map-container">
-            <canvas id="canvas-tactical-map" width="1000" height="600"></canvas>
-            
-            <!-- Map HUD overlays -->
-            <div class="map-hud-overlay">
-              <div class="map-status-pill">
-                <span id="map-drone-pos">DRONE: 12.971600 N, 77.594600 E</span>
-              </div>
-              <div class="map-legend">
-                <div class="legend-entry"><span class="legend-sym sym-drone">▲</span> Live Drone</div>
-                <div class="legend-entry"><span class="legend-sym sym-fire">●</span> Confirmed Fire</div>
-                <div class="legend-entry"><span class="legend-sym sym-smoke">●</span> Smoke Anomaly</div>
-                <div class="legend-entry"><span class="legend-sym sym-home">⌂</span> Pilot Home</div>
-              </div>
-            </div>
-          </div>
-
-          <div class="map-coordinates-bar">
-            <div class="coord-col">
-              <span class="coord-label">LATITUDE:</span>
-              <span class="coord-data" id="map-lat">12.971600°</span>
-            </div>
-            <div class="coord-col">
-              <span class="coord-label">LONGITUDE:</span>
-              <span class="coord-data" id="map-lon">77.594600°</span>
-            </div>
-            <div class="coord-col">
-              <span class="coord-label">ALTITUDE:</span>
-              <span class="coord-data" id="map-alt">24.5 m</span>
-            </div>
-            <div class="coord-col">
-              <span class="coord-label">SATELLITES:</span>
-              <span class="coord-data" id="map-sats">9 Locked (3D Fix)</span>
-            </div>
-          </div>
-        </section>
-
-        <!-- ======================================================= -->
-        <!-- SCREEN 6: CENTRALIZED ALERT CENTER -->
-        <!-- ======================================================= -->
-        <section id="screen-alerts" class="screen-view">
-          <div class="view-header">
-            <div>
-              <div class="cockpit-title-row" style="display: flex; align-items: center; gap: 10px;">
-                <h2>Centralized Alert Center &amp; Incident Triage</h2>
-                <span class="pro-tag" style="background: rgba(239, 68, 68, 0.2); color: #ef4444; border: 1px solid #ef4444; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: bold;">MULTI-SOURCE TRIAGE</span>
-              </div>
-              <p class="section-desc">Unified incident management consolidating real-time environmental sensor hazards (MQ-2 smoke, flame sensor) and AI vision detections (fire, smoke plumes, dangerous wildlife).</p>
-            </div>
-            <div class="view-actions">
-              <button id="btn-toggle-browser-audio" class="btn-secondary" style="display: flex; align-items: center; gap: 6px;">
-                <span id="audio-alert-icon">🔔</span>
-                <span id="audio-alert-text">Browser Audio: ON</span>
-              </button>
-              <button id="btn-ack-all-alerts" class="btn-secondary" style="font-weight: bold;">✓ Acknowledge All</button>
-              <button id="btn-export-incidents" class="btn-primary">Export Incident Report (JSON)</button>
-            </div>
-          </div>
-
-          <!-- Active Emergency Status Banner -->
-          <div id="alerts-status-card" class="incident-status-card status-nominal" style="border-radius: 8px; padding: 16px; margin-bottom: 20px; display: flex; align-items: center; gap: 16px;">
-            <div class="status-card-icon" id="incident-card-icon" style="font-size: 28px; width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(34, 197, 94, 0.2); color: #22c55e;">✓</div>
-            <div class="status-card-body" style="flex: 1;">
-              <h3 id="incident-card-headline" style="margin: 0; font-size: 16px;">No Active Hazards &bull; Forest Conditions Nominal</h3>
-              <p id="incident-card-detail" style="margin: 4px 0 0; color: #8a96aa; font-size: 12px;">Environmental hardware sensors and AI camera vision have not detected fire, smoke, or dangerous predators in recent patrol scans.</p>
-            </div>
-          </div>
-
-          <!-- Active Incidents Queue -->
-          <div class="panel-box" style="margin-bottom: 20px;">
-            <div class="panel-box-header" style="display: flex; justify-content: space-between; align-items: center;">
-              <div>
-                <h3 style="margin: 0;">ACTIVE INCIDENTS QUEUE</h3>
-                <p style="color: #8a96aa; font-size: 12px; margin-top: 2px;">Differentiated by source: Environmental Sensors vs. AI Camera Vision</p>
-              </div>
-              <span id="active-incident-count-pill" style="background: rgba(255,255,255,0.1); color: #cbd5e1; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-family: monospace;">0 ACTIVE</span>
-            </div>
-            
-            <div id="active-alerts-container" style="display: flex; flex-direction: column; gap: 10px; padding: 14px;">
-              <div id="empty-alerts-state" style="text-align: center; color: #8a96aa; padding: 24px; font-size: 13px;">
-                No unresolved emergencies or hazard alerts in queue.
-              </div>
-            </div>
-          </div>
-
-          <!-- Comprehensive Incident History Log Table -->
-          <div class="panel-box">
-            <div class="panel-box-header" style="display: flex; justify-content: space-between; align-items: center;">
-              <div>
-                <h3 style="margin: 0;">COMPLETE INCIDENT AUDIT LOG</h3>
-                <p style="color: #8a96aa; font-size: 12px; margin-top: 2px;">Chronological record of verified alarms with source tags and triage status.</p>
-              </div>
-              <button id="btn-clear-incident-history" class="btn-text-action" style="font-size: 11px;">Clear Incident History</button>
-            </div>
-            <div class="table-container" style="max-height: 320px; overflow-y: auto;">
-              <table class="tactical-table">
-                <thead>
-                  <tr>
-                    <th>TIMESTAMP</th>
-                    <th>SOURCE</th>
-                    <th>INCIDENT TYPE</th>
-                    <th>SEVERITY</th>
-                    <th>SENSOR / AI READING</th>
-                    <th>GPS LOCATION</th>
-                    <th>ACTION</th>
-                  </tr>
-                </thead>
-                <tbody id="incidents-table-body">
-                  <!-- Dynamically populated -->
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-
-<section id="screen-flight" class="screen-view">
-          <div class="view-header flight-cockpit-header">
-            <div>
-              <div class="cockpit-title-row">
-                <h2>Tactical UAV Flight Controller</h2>
-                <span class="pro-tag">PRO COCKPIT v2.0</span>
-              </div>
-              <p class="section-desc">Mode 2 pilot control station with multi-touch sticks, automated flight commands, dynamic RC telemetry &amp; gamepad bridge.</p>
-            </div>
-            <div class="view-actions flight-actions-top">
-              <button id="btn-flight-arm-toggle" class="btn-arm-toggle">
-                <span class="arm-dot"></span>
-                <span id="arm-toggle-text">ARM DRONE</span>
-              </button>
-              <button id="btn-flight-estop" class="btn-estop-cockpit" title="EMERGENCY MOTOR CUT (Spacebar)">
-                <span>🛑 E-STOP</span>
-              </button>
-            </div>
-          </div>
-
-          <!-- Quick Flight Telemetry HUD Ribbon -->
-          <div class="cockpit-hud-ribbon">
-            <div class="hud-pill"><span class="hud-label">ARM:</span> <span id="hud-flight-arm" class="hud-val text-red">DISARMED</span></div>
-            <div class="hud-pill"><span class="hud-label">MODE:</span> <span id="hud-flight-mode" class="hud-val text-cyan">STABILIZE</span></div>
-            <div class="hud-pill"><span class="hud-label">ALTITUDE:</span> <span id="hud-flight-alt" class="hud-val">0.0 m</span></div>
-            <div class="hud-pill"><span class="hud-label">V.SPEED:</span> <span id="hud-flight-vspeed" class="hud-val">+0.0 m/s</span></div>
-            <div class="hud-pill"><span class="hud-label">G.SPEED:</span> <span id="hud-flight-speed" class="hud-val">0.0 km/h</span></div>
-            <div class="hud-pill"><span class="hud-label">BATTERY:</span> <span id="hud-flight-batt" class="hud-val text-green">15.6V (98%)</span></div>
-            <div class="hud-pill"><span class="hud-label">HEADING:</span> <span id="hud-flight-heading" class="hud-val">180° S</span></div>
-            <div class="hud-pill"><span class="hud-label">LINK:</span> <span id="hud-flight-link" class="hud-val text-green">18ms / 30Hz</span></div>
-          </div>
-
-          <!-- Quick Action Commands Bar -->
-          <div class="flight-action-buttons-bar">
-            <button id="btn-cmd-takeoff" class="btn-flight-action btn-takeoff">
-              <span class="action-icon">🚀</span>
-              <span class="action-text">AUTO TAKEOFF</span>
-              <span class="action-sub">Climb to 2.5m</span>
-            </button>
-            <button id="btn-cmd-land" class="btn-flight-action btn-land">
-              <span class="action-icon">🛬</span>
-              <span class="action-text">AUTO LAND</span>
-              <span class="action-sub">Controlled Descent</span>
-            </button>
-            <button id="btn-cmd-rth" class="btn-flight-action btn-rth">
-              <span class="action-icon">🏠</span>
-              <span class="action-text">RETURN TO HOME</span>
-              <span class="action-sub">Failsafe RTL</span>
-            </button>
-            <button id="btn-cmd-hold" class="btn-flight-action btn-hold">
-              <span class="action-icon">🔒</span>
-              <span class="action-text">POSITION HOLD</span>
-              <span class="action-sub">Loiter GPS Lock</span>
-            </button>
-            <button id="btn-cmd-altswitch" class="btn-flight-action btn-althold">
-              <span class="action-icon">⬆️</span>
-              <span class="action-text">ALTITUDE HOLD</span>
-              <span class="action-sub">Baro / Rangefinder</span>
-            </button>
-          </div>
-
-          <!-- Flight Modes Selector Strip -->
-          <div class="flight-modes-strip">
-            <span class="mode-strip-label">FLIGHT MODE:</span>
-            <div class="mode-buttons-group">
-              <button class="btn-mode-select active" data-mode="STABILIZE">STABILIZE</button>
-              <button class="btn-mode-select" data-mode="ALT_HOLD">ALT HOLD</button>
-              <button class="btn-mode-select" data-mode="POS_HOLD">POS HOLD</button>
-              <button class="btn-mode-select" data-mode="AUTO">AUTO MISSION</button>
-              <button class="btn-mode-select" data-mode="RTL">RTL (RETURN)</button>
-              <button class="btn-mode-select" data-mode="ACRO">ACRO (MANUAL)</button>
-            </div>
-          </div>
-
-          <!-- Dual Joystick & PFD Cockpit Grid -->
-          <div class="flight-controls-grid dual-cockpit-grid">
-            
-            <!-- LEFT STICK: THROTTLE & YAW (MODE 2) -->
-            <div class="flight-panel stick-panel stick-panel-left">
-              <div class="stick-panel-header">
-                <span class="stick-label">LEFT STICK: THROTTLE &amp; YAW</span>
-                <span class="stick-sub">MODE 2 STANDARD</span>
-              </div>
-
-              <div class="joystick-wrapper">
-                <div class="joystick-arena" id="joystick-left-arena">
-                  <div class="joystick-ring ring-75"></div>
-                  <div class="joystick-ring ring-50"></div>
-                  <div class="joystick-ring ring-25"></div>
-                  <div class="joystick-crosshair-h"></div>
-                  <div class="joystick-crosshair-v"></div>
-                  <div class="joystick-axis-label label-up">THROTTLE +</div>
-                  <div class="joystick-axis-label label-down">THROTTLE -</div>
-                  <div class="joystick-axis-label label-left">◀ YAW L</div>
-                  <div class="joystick-axis-label label-right">YAW R ▶</div>
-                  <div class="joystick-thumb" id="joystick-left-thumb"></div>
-                </div>
-              </div>
-
-              <div class="stick-live-readouts">
-                <div class="readout-box">
-                  <span class="readout-title">THROTTLE:</span>
-                  <span class="readout-val" id="val-stick-throttle">0%</span>
-                  <span class="readout-pwm" id="pwm-stick-throttle">1000 µs</span>
-                </div>
-                <div class="readout-box">
-                  <span class="readout-title">YAW:</span>
-                  <span class="readout-val" id="val-stick-yaw">0.00</span>
-                  <span class="readout-pwm" id="pwm-stick-yaw">1500 µs</span>
-                </div>
-              </div>
-
-              <!-- Throttle & Yaw Trims -->
-              <div class="trim-controls-row">
-                <button id="btn-trim-yaw-left" class="btn-trim" title="Yaw Left Trim">◀ YAW</button>
-                <button id="btn-trim-center-left" class="btn-trim-reset">RESET</button>
-                <button id="btn-trim-yaw-right" class="btn-trim" title="Yaw Right Trim">YAW ▶</button>
-                <button id="btn-throttle-center-toggle" class="btn-trim" title="Toggle Spring Center">SPRING: OFF</button>
-              </div>
-            </div>
-
-            <!-- CENTER: PRIMARY FLIGHT DISPLAY (PFD) & MOTOR STATUS -->
-            <div class="flight-panel pfd-panel">
-              <div class="stick-panel-header">
-                <span class="stick-label">PRIMARY FLIGHT DISPLAY (PFD)</span>
-                <span class="stick-sub" id="pfd-source-label">IMU 6-DOF HUD</span>
-              </div>
-
-              <!-- Artificial Horizon / Attitude Horizon Indicator -->
-              <div class="pfd-instrument-container">
-                <div class="horizon-gauge" id="artificial-horizon">
-                  <div class="horizon-sky" id="horizon-sky-ground">
-                    <div class="horizon-ground"></div>
-                    <div class="pitch-ladder">
-                      <div class="ladder-line line-p20"><span>+20</span></div>
-                      <div class="ladder-line line-p10"><span>+10</span></div>
-                      <div class="ladder-line line-0"></div>
-                      <div class="ladder-line line-m10"><span>-10</span></div>
-                      <div class="ladder-line line-m20"><span>-20</span></div>
-                    </div>
-                  </div>
-                  <div class="horizon-reticle">
-                    <div class="reticle-wing left-wing"></div>
-                    <div class="reticle-center-dot"></div>
-                    <div class="reticle-wing right-wing"></div>
-                  </div>
-                  <div class="roll-pointer-arch">
-                    <div class="roll-arrow" id="roll-angle-pointer"></div>
-                  </div>
-                  <div class="horizon-pitch-readout" id="pfd-pitch-val">PITCH: 0.0°</div>
-                  <div class="horizon-roll-readout" id="pfd-roll-val">ROLL: 0.0°</div>
-                </div>
-
-                <!-- Compass Heading Dial -->
-                <div class="compass-dial-container">
-                  <div class="compass-rose" id="compass-rose">
-                    <div class="compass-cardinal card-n">N</div>
-                    <div class="compass-cardinal card-e">E</div>
-                    <div class="compass-cardinal card-s">S</div>
-                    <div class="compass-cardinal card-w">W</div>
-                    <div class="compass-needle" id="compass-needle"></div>
-                    <div class="compass-home-needle" id="compass-home-pointer" title="Home Heading"></div>
-                  </div>
-                  <div class="compass-heading-text" id="compass-heading-text">180° S</div>
-                </div>
-              </div>
-
-              <!-- Quad-Motor Real-time Output Meters -->
-              <div class="motors-telemetry-box">
-                <div class="motors-header">QUAD-ROTOR MOTOR DISTRIBUTION</div>
-                <div class="motors-grid">
-                  <div class="motor-unit">
-                    <div class="motor-label">M1 (FR CW)</div>
-                    <div class="motor-bar-track">
-                      <div class="motor-bar-fill" id="motor-bar-1" style="height: 0%"></div>
-                    </div>
-                    <div class="motor-pct" id="motor-val-1">0%</div>
-                    <div class="motor-rpm" id="motor-rpm-1">0 RPM</div>
-                  </div>
-                  <div class="motor-unit">
-                    <div class="motor-label">M2 (RR CCW)</div>
-                    <div class="motor-bar-track">
-                      <div class="motor-bar-fill" id="motor-bar-2" style="height: 0%"></div>
-                    </div>
-                    <div class="motor-pct" id="motor-val-2">0%</div>
-                    <div class="motor-rpm" id="motor-rpm-2">0 RPM</div>
-                  </div>
-                  <div class="motor-unit">
-                    <div class="motor-label">M3 (RL CW)</div>
-                    <div class="motor-bar-track">
-                      <div class="motor-bar-fill" id="motor-bar-3" style="height: 0%"></div>
-                    </div>
-                    <div class="motor-pct" id="motor-val-3">0%</div>
-                    <div class="motor-rpm" id="motor-rpm-3">0 RPM</div>
-                  </div>
-                  <div class="motor-unit">
-                    <div class="motor-label">M4 (FL CCW)</div>
-                    <div class="motor-bar-track">
-                      <div class="motor-bar-fill" id="motor-bar-4" style="height: 0%"></div>
-                    </div>
-                    <div class="motor-pct" id="motor-val-4">0%</div>
-                    <div class="motor-rpm" id="motor-rpm-4">0 RPM</div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- RIGHT STICK: PITCH & ROLL (MODE 2) -->
-            <div class="flight-panel stick-panel stick-panel-right">
-              <div class="stick-panel-header">
-                <span class="stick-label">RIGHT STICK: PITCH &amp; ROLL</span>
-                <span class="stick-sub">SELF-CENTERING CYCLIC</span>
-              </div>
-
-              <div class="joystick-wrapper">
-                <div class="joystick-arena" id="joystick-right-arena">
-                  <div class="joystick-ring ring-75"></div>
-                  <div class="joystick-ring ring-50"></div>
-                  <div class="joystick-ring ring-25"></div>
-                  <div class="joystick-crosshair-h"></div>
-                  <div class="joystick-crosshair-v"></div>
-                  <div class="joystick-axis-label label-up">PITCH FWD ▲</div>
-                  <div class="joystick-axis-label label-down">▼ PITCH BACK</div>
-                  <div class="joystick-axis-label label-left">◀ ROLL L</div>
-                  <div class="joystick-axis-label label-right">ROLL R ▶</div>
-                  <div class="joystick-thumb" id="joystick-right-thumb"></div>
-                </div>
-              </div>
-
-              <div class="stick-live-readouts">
-                <div class="readout-box">
-                  <span class="readout-title">PITCH:</span>
-                  <span class="readout-val" id="val-stick-pitch">0.00</span>
-                  <span class="readout-pwm" id="pwm-stick-pitch">1500 µs</span>
-                </div>
-                <div class="readout-box">
-                  <span class="readout-title">ROLL:</span>
-                  <span class="readout-val" id="val-stick-roll">0.00</span>
-                  <span class="readout-pwm" id="pwm-stick-roll">1500 µs</span>
-                </div>
-              </div>
-
-              <!-- Pitch & Roll Trims -->
-              <div class="trim-controls-row">
-                <button id="btn-trim-roll-left" class="btn-trim" title="Roll Left Trim">◀ ROLL</button>
-                <button id="btn-trim-pitch-up" class="btn-trim" title="Pitch Up Trim">▲ PITCH</button>
-                <button id="btn-trim-pitch-down" class="btn-trim" title="Pitch Down Trim">▼ PITCH</button>
-                <button id="btn-trim-roll-right" class="btn-trim" title="Roll Right Trim">ROLL ▶</button>
-                <button id="btn-trim-center-right" class="btn-trim-reset">RESET</button>
-              </div>
-            </div>
-
-          </div>
-
-          <!-- RC Channel Output Pulse Widths (µs) Feedback Strip -->
-          <div class="rc-channels-strip">
-            <div class="rc-strip-header">
-              <span>REAL-TIME RC OUTPUT CHANNELS (MICROSECONDS µS)</span>
-              <span id="gamepad-status-badge" class="gamepad-badge">🎮 GAMEPAD: DISCONNECTED</span>
-            </div>
-            <div class="rc-channels-grid">
-              <div class="rc-channel-bar">
-                <div class="rc-ch-info"><span class="rc-name">CH1 ROLL</span><span class="rc-val" id="rc-val-ch1">1500 µs</span></div>
-                <div class="rc-track"><div class="rc-fill" id="rc-bar-ch1" style="width: 50%"></div></div>
-              </div>
-              <div class="rc-channel-bar">
-                <div class="rc-ch-info"><span class="rc-name">CH2 PITCH</span><span class="rc-val" id="rc-val-ch2">1500 µs</span></div>
-                <div class="rc-track"><div class="rc-fill" id="rc-bar-ch2" style="width: 50%"></div></div>
-              </div>
-              <div class="rc-channel-bar">
-                <div class="rc-ch-info"><span class="rc-name">CH3 THROTTLE</span><span class="rc-val" id="rc-val-ch3">1000 µs</span></div>
-                <div class="rc-track"><div class="rc-fill" id="rc-bar-ch3" style="width: 0%"></div></div>
-              </div>
-              <div class="rc-channel-bar">
-                <div class="rc-ch-info"><span class="rc-name">CH4 YAW</span><span class="rc-val" id="rc-val-ch4">1500 µs</span></div>
-                <div class="rc-track"><div class="rc-fill" id="rc-bar-ch4" style="width: 50%"></div></div>
-              </div>
-              <div class="rc-channel-bar">
-                <div class="rc-ch-info"><span class="rc-name">CH5 ARM</span><span class="rc-val" id="rc-val-ch5">1000 µs</span></div>
-                <div class="rc-track"><div class="rc-fill fill-arm" id="rc-bar-ch5" style="width: 0%"></div></div>
-              </div>
-              <div class="rc-channel-bar">
-                <div class="rc-ch-info"><span class="rc-name">CH6 MODE</span><span class="rc-val" id="rc-val-ch6">1100 µs</span></div>
-                <div class="rc-track"><div class="rc-fill fill-mode" id="rc-bar-ch6" style="width: 25%"></div></div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Keyboard Controller Mapping Cheat Sheet -->
-          <div class="keyboard-shortcuts-footer">
-            <span class="kb-title">⌨️ KEYBOARD FLIGHT HOTKEYS:</span>
-            <span class="kb-key"><kbd>W</kbd>/<kbd>S</kbd> Throttle</span>
-            <span class="kb-key"><kbd>A</kbd>/<kbd>D</kbd> Yaw</span>
-            <span class="kb-key"><kbd>↑</kbd>/<kbd>↓</kbd> Pitch</span>
-            <span class="kb-key"><kbd>←</kbd>/<kbd>→</kbd> Roll</span>
-            <span class="kb-key"><kbd>T</kbd> Takeoff</span>
-            <span class="kb-key"><kbd>L</kbd> Land</span>
-            <span class="kb-key"><kbd>H</kbd> RTH</span>
-            <span class="kb-key"><kbd>Space</kbd> E-Stop</span>
-          </div>
-        </section>
-
-<section id="screen-connection" class="screen-view">
-          <div class="view-header">
-            <div>
-              <h2>Connection & Gateway Configuration</h2>
-              <p class="section-desc">Manage Wi-Fi transport, WebSocket endpoint, and exclusive pilot control lease.</p>
-            </div>
-          </div>
-
-          <div class="settings-grid">
-            <div class="settings-panel">
-              <h3>Gateway WebSocket Settings</h3>
-              <div class="form-group">
-                <label>Connection Mode:</label>
-                <select id="conn-mode-select" class="tactical-select">
-                  <option value="websocket" selected>Live Gateway (ESP32 WebSocket - Default)</option>
-                  <option value="simulation">Demo / Simulation Mode</option>
-                </select>
-              </div>
-
-              <div class="form-group">
-                <label>ESP32 Gateway WebSocket URL:</label>
-                <input type="text" id="input-ws-url" value="ws://192.168.4.1:8080/telemetry" class="tactical-input">
-                <span class="input-hint">Default SoftAP IP is 192.168.4.1 on port 8080 (SSID: SKYFIGHTER_GATEWAY)</span>
-              </div>
-
-              <div class="form-row">
-                <button id="btn-ws-connect" class="btn-primary">Connect to Gateway</button>
-                <button id="btn-ws-disconnect" class="btn-secondary">Disconnect</button>
-              </div>
-
-              <div class="form-group" style="margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-subtle);">
-                <label>Direct USB Link (Web Serial):</label>
-                <div class="form-row">
-                  <button id="btn-serial-connect" class="btn-primary" style="background: linear-gradient(135deg, #00d4ff 0%, #0077ff 100%);">Connect via USB Cable</button>
-                  <button id="btn-serial-disconnect" class="btn-secondary" style="display:none;">Disconnect USB</button>
-                </div>
-                <span class="input-hint">Directly read live sensor stream from ESP32 plugged in via USB (Chrome / Edge / Brave).</span>
-              </div>
-
-              <div class="connection-diagnostics-box">
-                <h4>Connection Health Status:</h4>
-                <div id="ws-status-msg" class="text-muted">Awaiting drone connection via Wi-Fi (SKYFIGHTER_GATEWAY)...</div>
-              </div>
-            </div>
-
-            <div class="settings-panel">
-              <h3>Pilot Control Lease Management</h3>
-              <p class="panel-desc">Only one GCS client can command the drone at any time to prevent competing controls.</p>
-
-              <div class="form-group">
-                <label>Client Station Identifier:</label>
-                <input type="text" id="input-client-id" value="SKYFIGHTER-GCS-01" class="tactical-input">
-              </div>
-
-              <div class="form-group">
-                <label>Lease Status:</label>
-                <div class="lease-status-pill" id="lease-status-display">STANDBY (Awaiting Gateway Link)</div>
-              </div>
-
-              <div class="form-row">
-                <button id="btn-claim-lease" class="btn-secondary">Claim Control Lease</button>
-                <button id="btn-release-lease" class="btn-secondary">Release Control</button>
-              </div>
-            </div>
-
-            <!-- Central Hardware Topology & Multi-Device Health Panel -->
-            <div class="settings-panel" style="grid-column: span 2; margin-top: 16px;">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
-                <div>
-                  <h3 style="margin: 0; font-size: 16px;">Hardware Topology &amp; Board Connection States</h3>
-                  <p class="panel-desc" style="margin: 4px 0 0 0; font-size: 12px;">Live connection states for individual drone boards and backend telemetry service.</p>
-                </div>
-                <div id="central-conn-badge" class="status-pill status-disconnected" style="font-size: 12px; padding: 4px 12px;">
-                  <span class="pill-dot"></span>
-                  <span id="central-conn-text">DISCONNECTED</span>
-                </div>
-              </div>
-
-              <!-- 5-Board Hardware Status Grid -->
-              <div style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 16px;">
-                <div class="device-card" id="dev-card-backend" style="background: #111a2c; border: 1px solid var(--border-subtle); border-radius: 6px; padding: 12px; text-align: center;">
-                  <div style="font-size: 22px; margin-bottom: 4px;">🖥️</div>
-                  <div style="font-size: 12px; font-weight: bold; color: #fff;">Backend API</div>
-                  <div id="dev-status-backend" style="font-size: 11px; font-weight: bold; color: #ef4444; margin-top: 4px;">OFFLINE</div>
-                </div>
-                <div class="device-card" id="dev-card-devkit" style="background: #111a2c; border: 1px solid var(--border-subtle); border-radius: 6px; padding: 12px; text-align: center;">
-                  <div style="font-size: 22px; margin-bottom: 4px;">🩺</div>
-                  <div style="font-size: 12px; font-weight: bold; color: #fff;">ESP32 DevKit</div>
-                  <div id="dev-status-devkit" style="font-size: 11px; font-weight: bold; color: #ef4444; margin-top: 4px;">OFFLINE</div>
-                </div>
-                <div class="device-card" id="dev-card-s3" style="background: #111a2c; border: 1px solid var(--border-subtle); border-radius: 6px; padding: 12px; text-align: center;">
-                  <div style="font-size: 22px; margin-bottom: 4px;">🕹️</div>
-                  <div style="font-size: 12px; font-weight: bold; color: #fff;">ESP32-S3 (FC)</div>
-                  <div id="dev-status-s3" style="font-size: 11px; font-weight: bold; color: #ef4444; margin-top: 4px;">OFFLINE</div>
-                </div>
-                <div class="device-card" id="dev-card-cam" style="background: #111a2c; border: 1px solid var(--border-subtle); border-radius: 6px; padding: 12px; text-align: center;">
-                  <div style="font-size: 22px; margin-bottom: 4px;">📷</div>
-                  <div style="font-size: 12px; font-weight: bold; color: #fff;">ESP32-CAM</div>
-                  <div id="dev-status-cam" style="font-size: 11px; font-weight: bold; color: #ef4444; margin-top: 4px;">OFFLINE</div>
-                </div>
-                <div class="device-card" id="dev-card-gateway" style="background: #111a2c; border: 1px solid var(--border-subtle); border-radius: 6px; padding: 12px; text-align: center;">
-                  <div style="font-size: 22px; margin-bottom: 4px;">🌐</div>
-                  <div style="font-size: 12px; font-weight: bold; color: #fff;">Video Gateway</div>
-                  <div id="dev-status-gateway" style="font-size: 11px; font-weight: bold; color: #ef4444; margin-top: 4px;">OFFLINE</div>
-                </div>
-              </div>
-
-              <div class="form-row" style="align-items: center; gap: 12px; background: rgba(0,0,0,0.2); padding: 12px; border-radius: 6px;">
-                <div class="form-group" style="flex: 1; margin: 0;">
-                  <label style="font-size: 12px;">FIRE GUARDIAN Backend Service URL:</label>
-                  <input type="text" id="input-backend-service-url" value="http://localhost:4000" class="tactical-input" style="font-family: monospace; font-size: 12px;">
-                </div>
-                <button id="btn-save-backend-url" class="btn-primary" style="margin-top: 18px; padding: 8px 18px; font-size: 12px;">Connect to Backend</button>
-              </div>
-            </div>
-          </div>
-        </section>
-
-<section id="screen-history" class="screen-view">
-          <div class="view-header">
-            <div>
-              <h2>Mission Event & Telemetry History</h2>
-              <p class="section-desc">Audit log recording every telemetry snapshot, fire detection, and pilot command.</p>
-            </div>
-            <div class="view-actions">
-              <button id="btn-clear-history" class="btn-secondary">Clear Log</button>
-              <button id="btn-export-log" class="btn-primary">Export CSV</button>
-            </div>
-          </div>
-
-          <div class="log-viewer" id="log-viewer">
-            <!-- Dynamically populated log entries -->
-          </div>
-        </section>
-
-<section id="screen-about" class="screen-view">
-          <div class="view-header">
-            <div>
-              <h2>About SKYFIGHTER & Zero-Cost Distribution</h2>
-              <p class="section-desc">Open-architecture forest fire detection drone system designed for 100% free distribution.</p>
-            </div>
-          </div>
-
-          <div class="about-container">
-            <div class="about-card hero-about">
-              <img src="./icons/icon-192.png" alt="Skyfighter Brand Logo" class="about-hero-img">
-              <div class="about-hero-text">
-                <h3>SKYFIGHTER Autonomous Forest Fire UAV</h3>
-                <p>Designed to save lives, prevent catastrophic wildfire spread, and provide volunteer first responders with accessible drone surveillance technology without commercial licensing fees.</p>
-              </div>
-            </div>
-
-            <!-- Standalone Native Application Installers Section -->
-            <div class="native-downloads-section">
-              <div class="downloads-header">
-                <h3>📦 Standalone Application Installers for Every Device</h3>
-                <p>Download and run SKYFIGHTER natively on any device. Fully responsive, offline capable, zero subscription fees.</p>
-              </div>
-              <div class="downloads-grid">
-                <!-- iPhone / iOS (.ipa) -->
-                <div class="download-card card-ios">
-                  <div class="dl-badge">iOS / iPadOS</div>
-                  <div class="dl-icon">🍏</div>
-                  <h4>iPhone &amp; iPad (.ipa)</h4>
-                  <p>Sideload onto any iPhone or iPad via AltStore, Sideloadly, TrollStore, or Apple Configurator.</p>
-                  <a href="./packages/skyfighter.ipa" download="skyfighter.ipa" class="btn-download-pkg btn-ios">
-                    ⬇️ Download skyfighter.ipa
-                  </a>
-                  <div class="dl-extra">Or in Safari tap Share &gt; <strong>"Add to Home Screen"</strong> for instant 1-tap installation!</div>
-                </div>
-
-                <!-- Android (.apk) -->
-                <div class="download-card card-android">
-                  <div class="dl-badge">Android</div>
-                  <div class="dl-icon">🤖</div>
-                  <h4>Android Devices (.apk)</h4>
-                  <p>Direct APK package ready for sideloading on all Samsung, Pixel, OnePlus, and Android tablets.</p>
-                  <a href="./packages/skyfighter.apk" download="skyfighter.apk" class="btn-download-pkg btn-android">
-                    ⬇️ Download skyfighter.apk
-                  </a>
-                  <div class="dl-extra">Or in Chrome tap menu &gt; <strong>"Install app"</strong> for instant PWA installation!</div>
-                </div>
-
-                <!-- macOS (.app) -->
-                <div class="download-card card-macos">
-                  <div class="dl-badge">macOS 12+</div>
-                  <div class="dl-icon">💻</div>
-                  <h4>macOS Desktop (.app)</h4>
-                  <p>Native Swift Cocoa/WebKit bundle for MacBook Air, Pro, Mac mini, and iMac (Apple Silicon &amp; Intel).</p>
-                  <a href="./packages/SKYFIGHTER_macOS.zip" download="SKYFIGHTER_macOS.zip" class="btn-download-pkg btn-macos">
-                    ⬇️ Download SKYFIGHTER_macOS.zip
-                  </a>
-                  <div class="dl-extra">Unzip and launch <strong>SKYFIGHTER.app</strong> directly.</div>
-                </div>
-
-                <!-- Windows (.exe) -->
-                <div class="download-card card-windows">
-                  <div class="dl-badge">Windows 10 / 11</div>
-                  <div class="dl-icon">🪟</div>
-                  <h4>Windows Desktop (.exe)</h4>
-                  <p>Standalone 64-bit Windows executable launcher with dedicated frameless desktop window.</p>
-                  <a href="./packages/SKYFIGHTER.exe" download="SKYFIGHTER.exe" class="btn-download-pkg btn-windows">
-                    ⬇️ Download SKYFIGHTER.exe
-                  </a>
-                  <div class="dl-extra">Download and double-click to launch immediately!</div>
-                </div>
-              </div>
-            </div>
-
-            <div class="platform-guides-grid">
-              
-              <!-- iPhone / iPad Guide -->
-              <div class="guide-card">
-                <div class="guide-icon">📱</div>
-                <h4>iPhone & iPad Installation</h4>
-                <div class="guide-badge">Zero Developer Fee PWA</div>
-                <p>Apple restricts direct IPA file installation without a paid developer account. SKYFIGHTER is built as a certified Progressive Web App:</p>
-                <ol class="guide-steps">
-                  <li>Open this application in <strong>Safari</strong> on your iPhone or iPad.</li>
-                  <li>Tap the <strong>Share</strong> button at the bottom of the screen (square with arrow).</li>
-                  <li>Scroll down and tap <strong>"Add to Home Screen"</strong>.</li>
-                  <li>Tap <strong>Add</strong>. SKYFIGHTER will launch full-screen with offline capabilities!</li>
-                </ol>
-              </div>
-
-              <!-- Android Guide -->
-              <div class="guide-card">
-                <div class="guide-icon">🤖</div>
-                <h4>Android Phones & Tablets</h4>
-                <div class="guide-badge">Direct Install / PWA / APK</div>
-                <p>No Google Play store account needed:</p>
-                <ol class="guide-steps">
-                  <li>In <strong>Chrome</strong>, tap the browser menu (three dots).</li>
-                  <li>Select <strong>"Install app"</strong> or <strong>"Add to Home screen"</strong>.</li>
-                  <li>The app installs as a native standalone application icon on your launcher.</li>
-                  <li>For native APK builds, enable <em>"Install unknown apps"</em> in Android Settings.</li>
-                </ol>
-              </div>
-
-              <!-- Windows Guide -->
-              <div class="guide-card">
-                <div class="guide-icon">🪟</div>
-                <h4>Windows Desktop & Laptops</h4>
-                <div class="guide-badge">Edge / Chrome App</div>
-                <p>Install directly as a high-performance Windows desktop application:</p>
-                <ol class="guide-steps">
-                  <li>Open this page in <strong>Google Chrome</strong> or <strong>Microsoft Edge</strong>.</li>
-                  <li>Click the <strong>Install icon</strong> in the right side of the address bar.</li>
-                  <li>Confirm <strong>"Install"</strong> to add SKYFIGHTER to your Windows Start Menu and Desktop.</li>
-                  <li>Connect to the drone's Wi-Fi network (<code>SKYFIGHTER_GATEWAY</code>).</li>
-                </ol>
-              </div>
-
-              <!-- macOS Guide -->
-              <div class="guide-card">
-                <div class="guide-icon">💻</div>
-                <h4>macOS Desktop & MacBooks</h4>
-                <div class="guide-badge">Safari / Chrome Web App / Swift</div>
-                <p>Distributable without Apple Notarization fees:</p>
-                <ol class="guide-steps">
-                  <li>In <strong>Safari</strong> (macOS Sonoma / Sequoia), click <strong>File &gt; Add to Dock...</strong>.</li>
-                  <li>The app will run in its own dedicated sandboxed window like a native Mac application.</li>
-                  <li>Alternatively, build the native Swift app via Xcode with your free Personal Apple ID.</li>
-                </ol>
-              </div>
-
-            </div>
-
-            <div class="safety-declaration-card">
-              <h4>⚠️ Hardware Safety & Legal Notice</h4>
-              <p>SKYFIGHTER ground station software issues safety instructions over Wi-Fi. However, physical motor cutoffs, battery failsafes, and obstacle avoidance depend entirely on onboard firmware stability. Always operate within visual line of sight (VLOS) and comply with local aviation authority regulations.</p>
-            </div>
-          </div>
-        </section>
-
-      </main>
-    </div>
-
-    <!-- MOBILE BOTTOM NAVIGATION BAR -->
-    <nav class="mobile-tab-bar" id="mobile-tab-bar" aria-label="Mobile Navigation">
-      <button class="tab-btn active" data-screen="dashboard">
-        <span class="tab-icon">📊</span>
-        <span class="tab-label">Dash</span>
-      </button>
-      <button class="tab-btn" data-screen="aistream">
-        <span class="tab-icon">📹</span>
-        <span class="tab-label">AI Cam</span>
-      </button>
-      <button class="tab-btn" data-screen="thermal">
-        <span class="tab-icon">🔥</span>
-        <span class="tab-label">Thermal</span>
-      </button>
-      <button class="tab-btn" data-screen="diagnostics">
-        <span class="tab-icon">🩺</span>
-        <span class="tab-label">Sensors</span>
-      </button>
-      <button class="tab-btn" data-screen="map">
-        <span class="tab-icon">🛰️</span>
-        <span class="tab-label">Map</span>
-      </button>
-      <button class="tab-btn" data-screen="alerts">
-        <span class="tab-icon">🚨</span>
-        <span class="tab-label">Alerts</span>
-      </button>
-      <button class="tab-btn" data-screen="flight">
-        <span class="tab-icon">🕹️</span>
-        <span class="tab-label">Flight</span>
-      </button>
-      <button class="tab-btn" data-screen="about">
-        <span class="tab-icon">ℹ️</span>
-        <span class="tab-label">About</span>
-      </button>
-    </nav>
-
-    <!-- ARMING SAFETY MODAL -->
-    <div id="modal-arming" class="modal-backdrop hidden">
-      <div class="modal-dialog">
-        <div class="modal-header">
-          <h3>⚠️ TWO-STEP FLIGHT ARMING SAFETY CHECK</h3>
-          <button id="btn-close-arming-modal" class="modal-close">&times;</button>
+        <!-- Filter Category Chips -->
+        <div class="ai-filter-scroll">
+          <button class="filter-chip active" data-filter="all">All</button>
+          <button class="filter-chip" data-filter="wildlife">Wildlife</button>
+          <button class="filter-chip" data-filter="fire">Fire &amp; Smoke</button>
+          <button class="filter-chip" data-filter="human">Human / Ranger</button>
         </div>
-        <div class="modal-body">
-          <p class="modal-warning">
-            Arming enables motor commanding. Physical ESC signals are locked out in this release, but please verify pre-flight conditions:
-          </p>
-          <div class="checklist">
-            <label class="check-item">
-              <input type="checkbox" id="check-propellers"> Propellers clear of personnel and obstacles
-            </label>
-            <label class="check-item">
-              <input type="checkbox" id="check-gps"> GPS 3D fix verified outdoors with &gt; 6 satellites
-            </label>
-            <label class="check-item">
-              <input type="checkbox" id="check-throttle"> Throttle collective stick confirmed at 0%
-            </label>
-          </div>
+      </div>
 
-          <div class="slide-to-arm-container">
-            <div class="slide-track" id="slide-track">
-              <div class="slide-thumb" id="slide-thumb">▶</div>
-              <span class="slide-text">SLIDE TO ARM DRONE</span>
+      <!-- AI DETECTION HISTORY FEED -->
+      <div class="section-title-row">
+        <h3 class="section-heading">DETECTION LOG</h3>
+        <span class="section-meta" id="ai-history-count">0 Recorded</span>
+      </div>
+
+      <div class="ai-feed-container" id="ai-detections-list">
+        <!-- Empty State (Default) -->
+        <div class="empty-state-card" id="ai-empty-state">
+          <div class="empty-icon-wrap">
+            <svg class="svg-icon dim" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <circle cx="12" cy="12" r="10"></circle>
+              <path d="M12 6v6l4 2"></path>
+            </svg>
+          </div>
+          <h4>NO ACTIVE ANOMALIES</h4>
+          <p>YOLO AI camera scanner is analyzing video frames. Detections and animal sightings will appear here in real time.</p>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ========================================================
+         SCREEN 5: MORE / SETTINGS, DIAGNOSTICS & ALERTS
+         ======================================================== -->
+    <section id="screen-more" class="screen-view">
+      
+      <!-- SUB-NAVIGATION SEGMENTS -->
+      <div class="more-sub-tabs">
+        <button class="sub-tab-btn active" data-sub="sensors">Sensors</button>
+        <button class="sub-tab-btn" data-sub="alerts">Alerts</button>
+        <button class="sub-tab-btn" data-sub="settings">Settings</button>
+        <button class="sub-tab-btn" data-sub="about">About</button>
+      </div>
+
+      <!-- SUB-VIEW: SENSOR DIAGNOSTICS -->
+      <div id="subview-sensors" class="subview active">
+        <!-- Detailed MQ-2 Card -->
+        <div class="card elevated diag-card">
+          <div class="diag-header">
+            <div>
+              <h4 class="diag-title">MQ-2 Smoke &amp; Flammable Gas</h4>
+              <span class="diag-pin">GPIO 34 (Analog AO) • 12-Bit ADC</span>
+            </div>
+            <span id="more-smoke-badge" class="status-badge nominal">SAFE</span>
+          </div>
+          <div class="diag-gauge-wrap">
+            <div class="gauge-number" id="more-smoke-adc">--</div>
+            <div class="gauge-max">/ 4095 ADC</div>
+          </div>
+          <div class="sensor-bar-track lg">
+            <div id="more-smoke-bar" class="sensor-bar-fill" style="width: 0%;"></div>
+          </div>
+          <div class="gauge-scale-legend">
+            <span class="scale-lbl green">Safe (&lt;1200)</span>
+            <span class="scale-lbl amber">Warning (1200-2400)</span>
+            <span class="scale-lbl red">Critical (&gt;2400)</span>
+          </div>
+        </div>
+
+        <!-- Flame Sensor Card -->
+        <div class="card diag-card">
+          <div class="diag-header">
+            <div>
+              <h4 class="diag-title">Optical Flame Detector</h4>
+              <span class="diag-pin">GPIO 27 (Digital DO) • Active-LOW</span>
+            </div>
+            <span id="more-flame-badge" class="status-badge nominal">NOT DETECTED</span>
+          </div>
+          <p class="diag-desc">Continuously monitors high-intensity infrared wavelengths emitted by active fire flames.</p>
+        </div>
+
+        <!-- Buzzer Card -->
+        <div class="card diag-card">
+          <div class="diag-header">
+            <div>
+              <h4 class="diag-title">Emergency Alarm Buzzer</h4>
+              <span class="diag-pin">GPIO 25 (Digital DO)</span>
+            </div>
+            <span id="more-buzzer-badge" class="status-badge nominal">OFF</span>
+          </div>
+          <p class="diag-desc">Hardware sounder activated automatically upon detected flame or critical smoke threshold.</p>
+        </div>
+
+        <!-- GPS Diagnostics -->
+        <div class="card diag-card">
+          <div class="diag-header">
+            <div>
+              <h4 class="diag-title">NEO-7M GNSS Telemetry</h4>
+              <span class="diag-pin">GPIO 16 (RX), GPIO 17 (TX) • UART 9600</span>
+            </div>
+            <span id="more-gps-badge" class="status-badge dim">STANDBY</span>
+          </div>
+          <div class="diag-grid-2col">
+            <div class="diag-stat">
+              <span class="stat-k">LATITUDE</span>
+              <span id="more-gps-lat" class="stat-v mono">--</span>
+            </div>
+            <div class="diag-stat">
+              <span class="stat-k">LONGITUDE</span>
+              <span id="more-gps-lon" class="stat-v mono">--</span>
+            </div>
+            <div class="diag-stat">
+              <span class="stat-k">SATELLITES</span>
+              <span id="more-gps-sats" class="stat-v mono">0 In View</span>
+            </div>
+            <div class="diag-stat">
+              <span class="stat-k">LAST FIX</span>
+              <span id="more-gps-time" class="stat-v">Awaiting lock</span>
             </div>
           </div>
         </div>
       </div>
-    </div>
 
-  </div>
+      <!-- SUB-VIEW: ALERT CENTER -->
+      <div id="subview-alerts" class="subview">
+        <div class="card elevated emergency-control-card">
+          <div class="e-control-row">
+            <div>
+              <h4 class="e-control-title">Emergency Audio Alarm</h4>
+              <p class="e-control-sub">Play audible warning siren on emergency detection</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="toggle-audio-alerts" checked>
+              <span class="slider"></span>
+            </label>
+          </div>
+          <hr class="card-divider">
+          <button id="btn-app-estop" class="btn danger-btn w-full">
+            <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line>
+            </svg>
+            <span>EMERGENCY MOTOR CUT (E-STOP)</span>
+          </button>
+        </div>
 
-  <!-- APPLICATION ENGINE JAVASCRIPT -->
-  <script src="./fireguard-cloud.js"></script>
-  <script type="module" src="./app.js"></script>
+        <div class="section-title-row">
+          <h3 class="section-heading">INCIDENT TRIAGE LOG</h3>
+        </div>
+        <div class="alerts-feed-wrap" id="alerts-incident-feed">
+          <div class="empty-state-card" id="alerts-empty-state">
+            <div class="empty-icon-wrap green">
+              <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                <polyline points="22 4 12 14.01 9 11.01"></polyline>
+              </svg>
+            </div>
+            <h4>NO ACTIVE INCIDENTS</h4>
+            <p>Environmental sensors and camera surveillance have detected no fires or hazardous plumes.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUB-VIEW: SETTINGS -->
+      <div id="subview-settings" class="subview">
+        <div class="card elevated settings-form-card">
+          <h4 class="settings-sec-title">NETWORK &amp; TELEMETRY CONFIG</h4>
+          
+          <div class="form-group">
+            <label for="cfg-cloud-url" class="form-label">Cloud Backend API URL</label>
+            <input type="url" id="cfg-cloud-url" class="form-input" value="https://skyfighter-delta.vercel.app" placeholder="https://skyfighter-delta.vercel.app">
+            <span class="form-help">Live sensor endpoint used for telemetry synchronization.</span>
+          </div>
+
+          <div class="form-group">
+            <label for="cfg-cam-url" class="form-label">ESP32-CAM Stream Endpoint</label>
+            <input type="url" id="cfg-cam-url" class="form-input" value="http://192.168.4.1/stream" placeholder="http://192.168.4.1/stream">
+            <span class="form-help">Default video endpoint when connected to drone Wi-Fi SoftAP.</span>
+          </div>
+
+          <div class="form-group">
+            <label for="cfg-poll-ms" class="form-label">Sensor Poll Interval</label>
+            <select id="cfg-poll-ms" class="form-input">
+              <option value="1000">1.0 Second (High Performance)</option>
+              <option value="2000" selected>2.0 Seconds (Standard Balanced)</option>
+              <option value="4000">4.0 Seconds (Battery Saver)</option>
+            </select>
+          </div>
+
+          <div class="settings-btn-row">
+            <button id="btn-save-settings" class="btn primary-btn">Save Settings</button>
+            <button id="btn-reset-settings" class="btn outline-btn">Reset Defaults</button>
+          </div>
+        </div>
+
+        <div class="card info-card">
+          <h4 class="info-card-title">DRONE WI-FI CREDENTIALS</h4>
+          <p class="info-p">To stream live video and communicate directly with the drone:</p>
+          <div class="wifi-creds-box">
+            <div class="cred-row">
+              <span class="cred-k">SSID:</span>
+              <span class="cred-v">FIRE-GUARDIAN-CAM</span>
+            </div>
+            <div class="cred-row">
+              <span class="cred-k">Password:</span>
+              <span class="cred-v">fireguard123</span>
+            </div>
+            <div class="cred-row">
+              <span class="cred-k">Gateway IP:</span>
+              <span class="cred-v">192.168.4.1</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUB-VIEW: ABOUT -->
+      <div id="subview-about" class="subview">
+        <div class="card elevated about-app-card">
+          <div class="about-logo-row">
+            <img src="./icons/splash-logo.png" alt="SKYFIGHTER Emblem" class="about-emblem">
+            <div>
+              <h3 class="about-name">SKYFIGHTER</h3>
+              <span class="about-ver">v2.0.0 Production Build</span>
+              <p class="about-tag">Tactical UAV Operations Platform</p>
+            </div>
+          </div>
+          <hr class="card-divider">
+          <p class="about-text">
+            Designed to save lives, prevent catastrophic wildfire spread, and provide volunteer first responders with accessible drone surveillance technology without commercial licensing fees.
+          </p>
+          <div class="about-specs-grid">
+            <div class="spec-row">
+              <span class="spec-k">Flight Controller:</span>
+              <span class="spec-v">ESP32-S3 (ESP-FC)</span>
+            </div>
+            <div class="spec-row">
+              <span class="spec-k">Sensors DevKit:</span>
+              <span class="spec-v">ESP32 DevKit v1</span>
+            </div>
+            <div class="spec-row">
+              <span class="spec-k">Camera Module:</span>
+              <span class="spec-v">AI-Thinker TY-OV3660</span>
+            </div>
+            <div class="spec-row">
+              <span class="spec-k">GNSS Navigation:</span>
+              <span class="spec-v">u-blox NEO-7M</span>
+            </div>
+            <div class="spec-row">
+              <span class="spec-k">Cloud Platform:</span>
+              <span class="spec-v">Vercel Serverless + Upstash</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- ==================== 5-TAB MODERN BOTTOM NAVIGATION BAR ==================== -->
+  <nav class="mobile-bottom-bar" id="mobile-bottom-bar" aria-label="Bottom Navigation">
+    
+    <!-- TAB 1: HOME -->
+    <button class="nav-tab-btn active" data-tab="home">
+      <div class="tab-icon-wrap">
+        <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="7" height="9" rx="1"></rect>
+          <rect x="14" y="3" width="7" height="5" rx="1"></rect>
+          <rect x="14" y="12" width="7" height="9" rx="1"></rect>
+          <rect x="3" y="16" width="7" height="5" rx="1"></rect>
+        </svg>
+      </div>
+      <span class="tab-text">HOME</span>
+    </button>
+
+    <!-- TAB 2: CAMERA -->
+    <button class="nav-tab-btn" data-tab="camera">
+      <div class="tab-icon-wrap">
+        <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M23 7l-7 5 7 5V7z"></path>
+          <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
+        </svg>
+      </div>
+      <span class="tab-text">CAMERA</span>
+    </button>
+
+    <!-- TAB 3: MAP -->
+    <button class="nav-tab-btn" data-tab="map">
+      <div class="tab-icon-wrap">
+        <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>
+          <line x1="8" y1="2" x2="8" y2="18"></line>
+          <line x1="16" y1="6" x2="16" y2="22"></line>
+        </svg>
+      </div>
+      <span class="tab-text">MAP</span>
+    </button>
+
+    <!-- TAB 4: AI -->
+    <button class="nav-tab-btn" data-tab="ai">
+      <div class="tab-icon-wrap">
+        <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="9"></circle>
+          <line x1="12" y1="8" x2="12.01" y2="8"></line>
+          <polyline points="8 12 12 16 16 12"></polyline>
+        </svg>
+      </div>
+      <span class="tab-text">AI</span>
+    </button>
+
+    <!-- TAB 5: MORE -->
+    <button class="nav-tab-btn" data-tab="more">
+      <div class="tab-icon-wrap">
+        <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="1"></circle>
+          <circle cx="19" cy="12" r="1"></circle>
+          <circle cx="5" cy="12" r="1"></circle>
+        </svg>
+      </div>
+      <span class="tab-text">MORE</span>
+    </button>
+
+  </nav>
+
+  <!-- ==================== MOBILE APP CONTROLLER SCRIPT ==================== -->
+  <script src="./mobile-app.js"></script>
 </body>
 </html>

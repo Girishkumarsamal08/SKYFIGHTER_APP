@@ -59,6 +59,7 @@ def build():
         aapt2, "link",
         "-I", platform_jar,
         "--manifest", manifest,
+        "--rename-manifest-package", "com.skyfighter.gcs",
         "-A", assets_dir,
         "-o", unaligned_apk,
         "--java", gen_r,

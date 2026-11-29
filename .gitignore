@@ -35,3 +35,7 @@ npm-debug.log*
 build/
 */build/
 *.idsig
+
+# Local SDK and packaging artifacts
+local.properties
+build_apk/
