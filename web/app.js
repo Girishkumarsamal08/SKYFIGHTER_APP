@@ -206,6 +206,16 @@ function bootApp() {
     console.error('[GCS] Render UI error:', e);
   }
   logEvent('SYSTEM', 'SKYFIGHTER GCS v1.1 initialized. Standby mode active — waiting for drone connection.');
+
+  // Dismiss mobile splash screen smoothly
+  setTimeout(() => {
+    const splash = document.getElementById('skyfighter-splash');
+    if (splash) {
+      const st = document.getElementById('splash-status-text');
+      if (st) st.textContent = 'SYSTEM READY';
+      setTimeout(() => splash.classList.add('fade-out'), 300);
+    }
+  }, 900);
 }
 
 if (document.readyState === 'loading') {

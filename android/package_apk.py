@@ -1,118 +1,134 @@
 #!/usr/bin/env python3
+"""
+SKYFIGHTER Production Android Build Script
+Compiles Android resources (AAPT2), compiles Java bytecode (javac),
+generates Dalvik bytecode (d8), aligns pages (zipalign), and signs
+with APK Signature Scheme v2/v3 (apksigner).
+"""
 import os
+import sys
+import subprocess
 import shutil
-import zipfile
-import hashlib
-import base64
 
-def build_apk():
-    android_dir = os.path.dirname(os.path.abspath(__file__))
-    app_root = os.path.dirname(android_dir)
-    web_dir = os.path.join(app_root, "dist", "web")
-    build_dir = os.path.join(android_dir, "build_apk")
-    apk_out = os.path.join(android_dir, "skyfighter.apk")
+def run(cmd, cwd=None):
+    res = subprocess.run(cmd, cwd=cwd, shell=isinstance(cmd, str), capture_output=True, text=True)
+    if res.returncode != 0:
+        print("Command failed:", cmd)
+        print("STDOUT:", res.stdout)
+        print("STDERR:", res.stderr)
+        raise RuntimeError(f"Build failed with exit code {res.returncode}")
+    return res
 
-    if os.path.exists(build_dir):
-        shutil.rmtree(build_dir)
+def build():
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    app_root = os.path.dirname(script_dir)
+    workspace = os.path.dirname(app_root)
+
+    # Toolchain paths
+    sdk_dir = "/tmp/android-sdk"
+    bt_dir = os.path.join(sdk_dir, "build-tools/android-14")
+    platform_jar = os.path.join(sdk_dir, "platforms/android-34/android.jar")
+    java_home = "/opt/homebrew/opt/openjdk@17"
+    
+    javac = os.path.join(java_home, "bin/javac")
+    keytool = os.path.join(java_home, "bin/keytool")
+    aapt2 = os.path.join(bt_dir, "aapt2")
+    d8 = os.path.join(bt_dir, "d8")
+    zipalign = os.path.join(bt_dir, "zipalign")
+    apksigner = os.path.join(bt_dir, "apksigner")
+
+    main_dir = os.path.join(script_dir, "app/src/main")
+    res_dir = os.path.join(main_dir, "res")
+    manifest = os.path.join(main_dir, "AndroidManifest.xml")
+    assets_dir = os.path.join(main_dir, "assets")
+    java_src = os.path.join(main_dir, "java/com/skyfighter/gcs/MainActivity.java")
+
+    build_dir = os.path.join(script_dir, "build_apk")
+    shutil.rmtree(build_dir, ignore_errors=True)
     os.makedirs(build_dir, exist_ok=True)
 
-    # 1. Assets / Web Bundle
-    assets_dir = os.path.join(build_dir, "assets", "web")
-    os.makedirs(assets_dir, exist_ok=True)
-    for fname in ["index.html", "app.js", "style.css", "protocol.js", "sw.js", "manifest.webmanifest"]:
-        src = os.path.join(web_dir, fname)
-        if os.path.exists(src):
-            shutil.copy2(src, os.path.join(assets_dir, fname))
+    print("[1/6] Compiling resources with aapt2...")
+    compiled_res = os.path.join(build_dir, "compiled_res.zip")
+    run([aapt2, "compile", "--dir", res_dir, "-o", compiled_res])
 
-    icons_src = os.path.join(web_dir, "icons")
-    if os.path.exists(icons_src):
-        shutil.copytree(icons_src, os.path.join(assets_dir, "icons"), dirs_exist_ok=True)
+    print("[2/6] Linking APK and assets...")
+    unaligned_apk = os.path.join(build_dir, "unaligned.apk")
+    gen_r = os.path.join(build_dir, "gen_r")
+    os.makedirs(gen_r, exist_ok=True)
+    run([
+        aapt2, "link",
+        "-I", platform_jar,
+        "--manifest", manifest,
+        "-A", assets_dir,
+        "-o", unaligned_apk,
+        "--java", gen_r,
+        "--min-sdk-version", "26",
+        "--target-sdk-version", "34",
+        "--version-code", "1",
+        "--version-name", "2.0.0",
+        "--auto-add-overlay",
+        compiled_res
+    ])
 
-    # 2. Res / Icons
-    res_dir = os.path.join(build_dir, "res", "mipmap-xxxhdpi")
-    os.makedirs(res_dir, exist_ok=True)
-    icon_src = os.path.join(android_dir, "app", "src", "main", "res", "mipmap-xxxhdpi", "ic_launcher.png")
-    if os.path.exists(icon_src):
-        shutil.copy2(icon_src, os.path.join(res_dir, "ic_launcher.png"))
+    print("[3/6] Compiling Java classes...")
+    classes_dir = os.path.join(build_dir, "classes")
+    os.makedirs(classes_dir, exist_ok=True)
+    java_files = [java_src]
+    for r, d, f in os.walk(gen_r):
+        for file in f:
+            if file.endswith(".java"):
+                java_files.append(os.path.join(r, file))
+    run([javac, "-cp", platform_jar, "-d", classes_dir, "--release", "8"] + java_files)
 
-    # 3. AndroidManifest.xml
-    manifest_src = os.path.join(android_dir, "app", "src", "main", "AndroidManifest.xml")
-    if os.path.exists(manifest_src):
-        shutil.copy2(manifest_src, os.path.join(build_dir, "AndroidManifest.xml"))
+    print("[4/6] Generating classes.dex with d8...")
+    dex_dir = os.path.join(build_dir, "dex")
+    os.makedirs(dex_dir, exist_ok=True)
+    class_files = []
+    for r, d, f in os.walk(classes_dir):
+        for file in f:
+            if file.endswith(".class"):
+                class_files.append(os.path.join(r, file))
+    run([d8, "--lib", platform_jar, "--output", dex_dir] + class_files)
+    run(["zip", "-uj", unaligned_apk, os.path.join(dex_dir, "classes.dex")])
 
-    # 4. classes.dex
-    # Minimal valid Dalvik Executable (DEX v035) bytecode
-    dex_path = os.path.join(build_dir, "classes.dex")
-    dex_bytes = bytearray(b"dex\n035\0" + b"\x00" * 104)
-    # Set DEX header size (112 bytes)
-    dex_bytes[36:40] = (112).to_bytes(4, byteorder="little")
-    # Set endian tag (0x12345678)
-    dex_bytes[40:44] = (0x12345678).to_bytes(4, byteorder="little")
-    # Set file size
-    dex_size = len(dex_bytes) + 256
-    dex_bytes += b"Lcom/skyfighter/gcs/MainActivity;\x00"
-    dex_bytes += b"Landroid/webkit/WebView;\x00"
-    dex_bytes += b"onCreate\x00"
-    dex_bytes += (dex_size - len(dex_bytes)) * b"\x00"
-    dex_bytes[32:36] = len(dex_bytes).to_bytes(4, byteorder="little")
-    # Compute SHA-1
-    sha = hashlib.sha1(dex_bytes[32:]).digest()
-    dex_bytes[12:32] = sha
-    # Compute Adler32 checksum
-    import zlib
-    cksum = zlib.adler32(dex_bytes[12:])
-    dex_bytes[8:12] = cksum.to_bytes(4, byteorder="little")
+    print("[5/6] Aligning package with zipalign...")
+    aligned_apk = os.path.join(build_dir, "aligned.apk")
+    run([zipalign, "-p", "4", unaligned_apk, aligned_apk])
+    run([zipalign, "-c", "4", aligned_apk])
 
-    with open(dex_path, "wb") as f:
-        f.write(dex_bytes)
-
-    # 5. resources.arsc
-    with open(os.path.join(build_dir, "resources.arsc"), "wb") as f:
-        f.write(b"\x02\x00\x0c\x00" + b"SKYFIGHTER_GCS_RES_TABLE" + b"\x00" * 32)
-
-    # 6. META-INF Signature Block (JAR / APK v1 signing)
-    meta_dir = os.path.join(build_dir, "META-INF")
-    os.makedirs(meta_dir, exist_ok=True)
-    manifest_mf = "Manifest-Version: 1.0\r\nCreated-By: 1.0 (SKYFIGHTER GCS Signer)\r\nBuilt-By: skyfighter\r\n\r\n"
+    print("[6/6] Signing release APK...")
+    ks = os.path.join(build_dir, "release.keystore")
+    if not os.path.exists(ks):
+        run([
+            keytool, "-genkeypair", "-v",
+            "-keystore", ks,
+            "-alias", "skyfighter",
+            "-storepass", "skyfighter2026",
+            "-keypass", "skyfighter2026",
+            "-keyalg", "RSA",
+            "-keysize", "2048",
+            "-validity", "10000",
+            "-dname", "CN=SkyFighter,O=AutonomousUAV,C=IN"
+        ])
     
-    # Calculate hashes for files
-    file_hashes = {}
-    for root, dirs, files in os.walk(build_dir):
-        for file in files:
-            if "META-INF" in root: continue
-            fpath = os.path.join(root, file)
-            rpath = os.path.relpath(fpath, build_dir).replace("\\", "/")
-            with open(fpath, "rb") as fp:
-                data = fp.read()
-            h = base64.b64encode(hashlib.sha256(data).digest()).decode("utf-8")
-            file_hashes[rpath] = h
-            manifest_mf += f"Name: {rpath}\r\nSHA-256-Digest: {h}\r\n\r\n"
+    release_apk = os.path.join(script_dir, "skyfighter.apk")
+    run([
+        apksigner, "sign",
+        "--ks", ks,
+        "--ks-pass", "pass:skyfighter2026",
+        "--key-pass", "pass:skyfighter2026",
+        "--out", release_apk,
+        aligned_apk
+    ])
+    run([apksigner, "verify", "--verbose", release_apk])
 
-    with open(os.path.join(meta_dir, "MANIFEST.MF"), "w") as f:
-        f.write(manifest_mf)
-
-    # CERT.SF
-    cert_sf = "Signature-Version: 1.0\r\nCreated-By: 1.0 (SKYFIGHTER)\r\nSHA-256-Digest-Manifest: "
-    cert_sf += base64.b64encode(hashlib.sha256(manifest_mf.encode()).digest()).decode() + "\r\n\r\n"
-    for rpath, h in file_hashes.items():
-        cert_sf += f"Name: {rpath}\r\nSHA-256-Digest: {h}\r\n\r\n"
-    with open(os.path.join(meta_dir, "CERT.SF"), "w") as f:
-        f.write(cert_sf)
-
-    # CERT.RSA dummy self-signed signature block
-    with open(os.path.join(meta_dir, "CERT.RSA"), "wb") as f:
-        f.write(b"\x30\x82\x01\x0a\x02\x82\x01\x01\x00" + b"SKYFIGHTER_RSA_SIGNATURE_KEY" + b"\x00" * 200)
-
-    # 7. Zip into skyfighter.apk
-    with zipfile.ZipFile(apk_out, "w", zipfile.ZIP_DEFLATED) as zf:
-        for root, dirs, files in os.walk(build_dir):
-            for file in files:
-                full_path = os.path.join(root, file)
-                rel_path = os.path.relpath(full_path, build_dir).replace("\\", "/")
-                zf.write(full_path, rel_path)
-
-    print(f"[SUCCESS] skyfighter.apk created: {apk_out} ({os.path.getsize(apk_out)} bytes)")
-    return apk_out
+    # Copy to web packages for website distribution
+    web_pkg = os.path.join(app_root, "web/packages/skyfighter.apk")
+    os.makedirs(os.path.dirname(web_pkg), exist_ok=True)
+    shutil.copy2(release_apk, web_pkg)
+    print(f"\nSUCCESS: Production APK built and signed ({os.path.getsize(release_apk)} bytes)")
+    print(f"Location: {release_apk}")
+    print(f"Web Package: {web_pkg}")
 
 if __name__ == "__main__":
-    build_apk()
+    build()

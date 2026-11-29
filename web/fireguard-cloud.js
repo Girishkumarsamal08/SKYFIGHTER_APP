@@ -293,16 +293,31 @@
     return true;
   }
 
+  function getApiUrl() {
+    try {
+      const custom = localStorage.getItem('fg_api_base');
+      if (custom && custom.trim()) {
+        return custom.replace(/\/+$/, '') + '/api/sensor';
+      }
+    } catch (_) {}
+    if (window.location.protocol === 'file:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+      return 'https://skyfighter-delta.vercel.app/api/sensor';
+    }
+    return '/api/sensor';
+  }
+
   async function poll() {
     if (busy || document.hidden) return;
     busy = true;
     try {
-      const res = await fetch('/api/sensor', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+      const endpoint = getApiUrl();
+      const res = await fetch(endpoint, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       data = await res.json();
       fetchedAt = Date.now();
       renderAlertBox();
       renderHistory();
+      renderAnimalHistory();
       renderDashboard();
     } catch (e) {
       console.warn('[FIRE GUARDIAN] Could not load sensor data:', e.message);
