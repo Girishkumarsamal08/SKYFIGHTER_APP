@@ -7,9 +7,9 @@ buildscript {
         classpath 'com.android.tools.build:gradle:8.2.2'
     }
 }
-allprojects {
-    repositories {
-        google()
-        mavenCentral()
-    }
+
+// Repositories are centrally managed in settings.gradle via dependencyResolutionManagement
+
+tasks.register('clean', Delete) {
+    delete rootProject.buildDir
 }

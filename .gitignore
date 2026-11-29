@@ -29,3 +29,9 @@ npm-debug.log*
 *.tmp
 *.bak
 *.swp
+
+# Gradle & Android Build Outputs
+.gradle/
+build/
+*/build/
+*.idsig
