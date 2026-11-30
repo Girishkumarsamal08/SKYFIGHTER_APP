@@ -206,6 +206,16 @@ function bootApp() {
     console.error('[GCS] Render UI error:', e);
   }
   logEvent('SYSTEM', 'SKYFIGHTER GCS v1.1 initialized. Standby mode active — waiting for drone connection.');
+
+  // Dismiss mobile splash screen smoothly
+  setTimeout(() => {
+    const splash = document.getElementById('skyfighter-splash');
+    if (splash) {
+      const st = document.getElementById('splash-status-text');
+      if (st) st.textContent = 'SYSTEM READY';
+      setTimeout(() => splash.classList.add('fade-out'), 300);
+    }
+  }, 900);
 }
 
 if (document.readyState === 'loading') {
@@ -1096,6 +1106,28 @@ function renderTelemetryUI() {
     if (gpsPill && gpsLabel) {
       gpsPill.className = 'status-pill status-armed';
       gpsLabel.textContent = `GPS: 3D FIX (${g.satellites || 9})`;
+    }
+  } else {
+    setElemText('val-coords', 'GPS SIGNAL NOT AVAILABLE');
+    setElemText('sub-gps', 'Awaiting NEO-7M satellite lock');
+    setElemText('diag-gps-lat', '--');
+    setElemText('diag-gps-lon', '--');
+    setElemText('diag-gps-sat-count', `${g && g.satellites ? g.satellites : 0} Locked`);
+    setElemText('diag-gps-fix-type', 'GPS SIGNAL NOT AVAILABLE');
+    const badgeGpsDiag = document.getElementById('status-gps-diag-badge');
+    if (badgeGpsDiag) {
+      badgeGpsDiag.textContent = 'NO FIX';
+      badgeGpsDiag.style.background = 'rgba(239,68,68,0.2)';
+      badgeGpsDiag.style.color = '#ef4444';
+    }
+    setElemText('map-lat', '--');
+    setElemText('map-lon', '--');
+    setElemText('map-alt', '--');
+    setElemText('map-sats', 'No Fix');
+    setElemText('map-drone-pos', 'DRONE: GPS SIGNAL NOT AVAILABLE');
+    if (gpsPill && gpsLabel) {
+      gpsPill.className = 'status-pill status-disconnected';
+      gpsLabel.textContent = 'GPS: NO FIX';
     }
   }
 
