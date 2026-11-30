@@ -11,7 +11,11 @@ import subprocess
 import shutil
 
 def run(cmd, cwd=None):
-    res = subprocess.run(cmd, cwd=cwd, shell=isinstance(cmd, str), capture_output=True, text=True)
+    env = os.environ.copy()
+    java_home = os.environ.get("JAVA_HOME") or "/opt/homebrew/opt/openjdk@17"
+    env["JAVA_HOME"] = java_home
+    env["PATH"] = f"{java_home}/bin:{env.get('PATH', '')}"
+    res = subprocess.run(cmd, cwd=cwd, shell=isinstance(cmd, str), capture_output=True, text=True, env=env)
     if res.returncode != 0:
         print("Command failed:", cmd)
         print("STDOUT:", res.stdout)
@@ -25,10 +29,12 @@ def build():
     workspace = os.path.dirname(app_root)
 
     # Toolchain paths
-    sdk_dir = "/tmp/android-sdk"
-    bt_dir = os.path.join(sdk_dir, "build-tools/android-14")
+    sdk_dir = os.environ.get("ANDROID_HOME") or "/Users/girishkumarsamal/Library/Android/sdk"
+    if not os.path.exists(sdk_dir):
+        sdk_dir = "/tmp/android-sdk"
+    bt_dir = os.path.join(sdk_dir, "build-tools/34.0.0")
     platform_jar = os.path.join(sdk_dir, "platforms/android-34/android.jar")
-    java_home = "/opt/homebrew/opt/openjdk@17"
+    java_home = os.environ.get("JAVA_HOME") or "/opt/homebrew/opt/openjdk@17"
     
     javac = os.path.join(java_home, "bin/javac")
     keytool = os.path.join(java_home, "bin/keytool")
@@ -98,8 +104,9 @@ def build():
     run([zipalign, "-c", "4", aligned_apk])
 
     print("[6/6] Signing release APK...")
-    ks = os.path.join(build_dir, "release.keystore")
+    ks = os.path.join(script_dir, "keystore/skyfighter.jks")
     if not os.path.exists(ks):
+        os.makedirs(os.path.dirname(ks), exist_ok=True)
         run([
             keytool, "-genkeypair", "-v",
             "-keystore", ks,

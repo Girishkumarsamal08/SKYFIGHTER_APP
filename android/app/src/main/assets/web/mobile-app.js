@@ -372,6 +372,7 @@
     renderCameraHUD();
     renderMapScreen();
     renderAiFeed();
+    renderAlertsFeed();
     renderMoreScreen();
   }
 
@@ -402,7 +403,7 @@
     const notifBadge = $('notif-badge');
 
     if (state.isOnline && latest) {
-      const isDanger = latest.danger || activeAlert;
+      const isDanger = Boolean(latest.danger || activeAlert || latest.flame || latest.smoke || latest.aiFire || latest.aiSmoke);
       if (isDanger) {
         if (badge) { badge.className = 'status-badge danger'; badge.textContent = 'HAZARD ACTIVE'; }
         if (desc) desc.textContent = 'Flame or critical smoke plume confirmed by onboard sensors.';
@@ -419,20 +420,9 @@
       $('stat-link-val').className = 'stat-v';
       $('stat-cam-val').textContent = state.camUrl.replace('http://', '');
       $('stat-gps-val').textContent = latest.gpsValid ? `${latest.satellites || 8} Sats (3D)` : 'Awaiting Fix';
-    } else {
-      if (badge) { badge.className = 'status-badge dim'; badge.textContent = 'AWAITING HARDWARE'; }
-      if (desc) desc.textContent = 'Connecting to drone telemetry backend...';
-      if (syncTime) syncTime.textContent = 'Offline';
-      if (hazardBanner) hazardBanner.classList.add('hidden');
-      $('stat-link-val').textContent = 'Disconnected';
-      $('stat-link-val').className = 'stat-v dim';
-      $('stat-gps-val').textContent = 'Offline';
-    }
 
-    // 2. Hardware Sensor Quick Grid
-    if (latest) {
       // Flame (GPIO 27)
-      const flameDetected = latest.flameDetected;
+      const flameDetected = Boolean(latest.flame || latest.flameDetected);
       const vFlame = $('val-home-flame');
       const sFlame = $('sub-home-flame');
       if (vFlame) {
@@ -453,11 +443,11 @@
         bSmoke.style.background = (smokeVal > 2400) ? 'var(--color-critical)' : ((smokeVal > 1200) ? 'var(--color-warning)' : 'var(--accent-primary)');
       }
       if (sSmoke) {
-        sSmoke.textContent = (smokeVal > 2400) ? 'CRITICAL PLUME' : ((smokeVal > 1200) ? 'Elevated Smoke' : 'Clean Atmosphere');
+        sSmoke.textContent = (smokeVal > 2400) ? 'CRITICAL PLUME (>2400)' : ((smokeVal > 1200) ? 'Elevated Smoke' : 'Clean (Raw ADC)');
       }
 
       // Buzzer (GPIO 25)
-      const buzz = latest.buzzerActive;
+      const buzz = Boolean(latest.buzzerActive || isDanger);
       const vBuzz = $('val-home-buzzer');
       if (vBuzz) {
         vBuzz.textContent = buzz ? 'ALARM ON' : 'OFF';
@@ -475,7 +465,52 @@
         if (sGps) sGps.textContent = `${latest.satellites || 0} Satellites visible`;
       }
 
+      // Flight Controller (ESP32-S3)
+      const vFc = $('val-home-fc');
+      const sFc = $('sub-home-fc');
+      if (vFc) {
+        vFc.textContent = latest.fcConnected ? 'CONNECTED' : 'STANDBY';
+        vFc.style.color = latest.fcConnected ? 'var(--accent-primary)' : 'var(--text-muted)';
+      }
+      if (sFc) sFc.textContent = latest.fcConnected ? (latest.fcArmed ? 'ARMED' : 'DISARMED') : 'Telemetry Uplink Offline';
+
       $('home-last-reading').textContent = new Date().toLocaleTimeString();
+    } else {
+      if (badge) { badge.className = 'status-badge dim'; badge.textContent = 'AWAITING HARDWARE'; }
+      if (desc) desc.textContent = 'Connecting to drone telemetry backend...';
+      if (syncTime) syncTime.textContent = 'Offline';
+      if (hazardBanner) hazardBanner.classList.add('hidden');
+      if (notifBadge) notifBadge.classList.add('hidden');
+      $('stat-link-val').textContent = 'Disconnected';
+      $('stat-link-val').className = 'stat-v dim';
+      $('stat-gps-val').textContent = 'Offline';
+
+      const vFlame = $('val-home-flame');
+      const sFlame = $('sub-home-flame');
+      if (vFlame) { vFlame.textContent = 'OFFLINE'; vFlame.style.color = 'var(--text-muted)'; }
+      if (sFlame) sFlame.textContent = 'No Hardware Link';
+
+      const vSmoke = $('val-home-smoke');
+      const bSmoke = $('bar-home-smoke');
+      const sSmoke = $('sub-home-smoke');
+      if (vSmoke) vSmoke.innerHTML = `-- <span class="unit">ADC</span>`;
+      if (bSmoke) bSmoke.style.width = '0%';
+      if (sSmoke) sSmoke.textContent = 'Raw 12-Bit ADC Value';
+
+      const vBuzz = $('val-home-buzzer');
+      if (vBuzz) { vBuzz.textContent = 'OFFLINE'; vBuzz.style.color = 'var(--text-muted)'; }
+
+      const vGps = $('val-home-gps');
+      const sGps = $('sub-home-gps');
+      if (vGps) vGps.textContent = 'NO FIX';
+      if (sGps) sGps.textContent = 'Hardware Offline';
+
+      const vFc = $('val-home-fc');
+      const sFc = $('sub-home-fc');
+      if (vFc) { vFc.textContent = 'OFFLINE'; vFc.style.color = 'var(--text-muted)'; }
+      if (sFc) sFc.textContent = 'ESP32-S3 Uplink Offline';
+
+      $('home-last-reading').textContent = 'OFFLINE';
     }
   }
 
@@ -545,7 +580,6 @@
 
     if (!filtered.length) {
       if (emptyState) emptyState.style.display = 'flex';
-      // Remove other cards
       $$('.ai-event-card').forEach((c) => c.remove());
       return;
     }
@@ -555,15 +589,22 @@
     // Render cards
     let html = '';
     filtered.slice(0, 15).forEach((item) => {
-      const conf = item.confidence ? `${(item.confidence * 100).toFixed(0)}% CONFIDENCE` : 'CONFIRMED';
+      const confVal = item.confidence;
+      const confPct = Number.isFinite(confVal) ? (confVal > 1 ? Math.round(confVal) : Math.round(confVal * 100)) : null;
+      const conf = confPct !== null ? `${confPct}% CONFIDENCE` : 'CONFIRMED';
       const timeStr = item.timestamp ? new Date(item.timestamp).toLocaleTimeString() : 'Just now';
       const coordsStr = (item.latitude && item.longitude) ? `📍 ${item.latitude.toFixed(4)}, ${item.longitude.toFixed(4)}` : 'GPS Inactive';
+      const threatCategory = item.threatCategory || 'OBSERVED';
+      const threatReason = item.threatReason ? ` • ${item.threatReason}` : '';
 
       html += `
         <div class="ai-event-card">
           <div class="ai-event-top">
             <span class="ai-event-title">${(item.species || 'Target Sighting').toUpperCase()}</span>
             <span class="ai-event-conf">${conf}</span>
+          </div>
+          <div class="ai-event-sub" style="font-size: 11px; color: var(--color-warning); margin: 2px 0 4px;">
+            [${threatCategory}]${threatReason}
           </div>
           <div class="ai-event-meta">
             <span>${coordsStr}</span>
@@ -572,18 +613,77 @@
         </div>`;
     });
 
-    // Replace feed
     const wrapper = document.createElement('div');
     wrapper.innerHTML = html;
     $$('.ai-event-card').forEach((c) => c.remove());
     container.append(...wrapper.children);
   }
 
+  function renderAlertsFeed() {
+    const data = state.droneData;
+    const active = data && data.activeAlert;
+    const history = (data && Array.isArray(data.history)) ? data.history : [];
+    const feed = $('alerts-incident-feed');
+    const empty = $('alerts-empty-state');
+    if (!feed) return;
+
+    if (!active && (!history || history.length === 0)) {
+      if (empty) empty.style.display = 'flex';
+      $$('.incident-alert-card').forEach((c) => c.remove());
+      return;
+    }
+
+    if (empty) empty.style.display = 'none';
+    $$('.incident-alert-card').forEach((c) => c.remove());
+
+    let html = '';
+    // Active Alert
+    if (active) {
+      const srcText = Array.isArray(active.sources) && active.sources.length ? active.sources.join(' • ') : 'CRITICAL HAZARD';
+      const timeStr = active.startedAt ? new Date(active.startedAt).toLocaleTimeString() : 'Just now';
+      html += `
+        <div class="card elevated incident-alert-card active-danger" style="border-left: 4px solid var(--color-critical); margin-bottom: 12px; padding: 12px;">
+          <div class="ai-event-top">
+            <span class="status-badge danger">ACTIVE HAZARD</span>
+            <span class="ai-event-conf" style="color: var(--color-critical);">CRITICAL TRIAGE</span>
+          </div>
+          <h4 style="margin: 8px 0 4px; color: #FFF; font-size: 15px;">${srcText}</h4>
+          <div class="ai-event-meta">
+            <span>Started: ${timeStr}</span>
+            <span>🚨 Immediate Response</span>
+          </div>
+        </div>`;
+    }
+
+    // Historical alerts
+    history.slice(0, 10).forEach((h) => {
+      const srcText = Array.isArray(h.sources) && h.sources.length ? h.sources.join(' • ') : 'RESOLVED INCIDENT';
+      const startStr = h.startedAt ? new Date(h.startedAt).toLocaleTimeString() : '--';
+      const reason = h.endReason || 'CLEARED';
+      html += `
+        <div class="card incident-alert-card resolved" style="border-left: 4px solid var(--accent-primary); margin-bottom: 8px; padding: 10px;">
+          <div class="ai-event-top">
+            <span class="status-badge nominal">${reason}</span>
+            <span class="ai-event-conf">${startStr}</span>
+          </div>
+          <h4 style="margin: 6px 0 2px; color: var(--text-primary); font-size: 13px;">${srcText}</h4>
+          <div class="ai-event-meta">
+            <span>Incident ID: ${h.id || 'A-ARCHIVE'}</span>
+            <span>Status: Nominal</span>
+          </div>
+        </div>`;
+    });
+
+    const wrap = document.createElement('div');
+    wrap.innerHTML = html;
+    feed.append(...wrap.children);
+  }
+
   function renderMoreScreen() {
     const data = state.droneData;
     const latest = data && data.latest;
 
-    if (latest) {
+    if (state.isOnline && latest) {
       // MQ-2 Detailed
       const smokeVal = Number.isFinite(latest.smokeValue) ? latest.smokeValue : 0;
       $('more-smoke-adc').textContent = smokeVal;
@@ -599,16 +699,19 @@
       }
 
       // Flame Detailed
+      const flameDetected = Boolean(latest.flame || latest.flameDetected);
       const fBadge = $('more-flame-badge');
       if (fBadge) {
-        if (latest.flameDetected) { fBadge.className = 'status-badge danger'; fBadge.textContent = 'DETECTED'; }
+        if (flameDetected) { fBadge.className = 'status-badge danger'; fBadge.textContent = 'DETECTED'; }
         else { fBadge.className = 'status-badge nominal'; fBadge.textContent = 'NOT DETECTED'; }
       }
 
       // Buzzer Detailed
+      const isDanger = Boolean(latest.danger || data.activeAlert || flameDetected || latest.smoke);
+      const buzz = Boolean(latest.buzzerActive || isDanger);
       const bBadge = $('more-buzzer-badge');
       if (bBadge) {
-        if (latest.buzzerActive) { bBadge.className = 'status-badge danger'; bBadge.textContent = 'ACTIVE'; }
+        if (buzz) { bBadge.className = 'status-badge danger'; bBadge.textContent = 'ACTIVE'; }
         else { bBadge.className = 'status-badge nominal'; bBadge.textContent = 'OFF'; }
       }
 
@@ -620,7 +723,42 @@
         $('more-gps-lon').textContent = `${latest.longitude.toFixed(6)}°`;
         $('more-gps-sats').textContent = `${latest.satellites || 8} Satellites`;
         $('more-gps-time').textContent = new Date().toLocaleTimeString();
+      } else {
+        $('more-gps-badge').className = 'status-badge dim';
+        $('more-gps-badge').textContent = 'SEARCHING';
+        $('more-gps-lat').textContent = '--';
+        $('more-gps-lon').textContent = '--';
+        $('more-gps-sats').textContent = `${latest.satellites || 0} In View`;
+        $('more-gps-time').textContent = 'Awaiting lock';
       }
+
+      // Flight Controller Detailed
+      const fcBadge = $('more-fc-badge');
+      if (fcBadge) {
+        fcBadge.className = latest.fcConnected ? 'status-badge nominal' : 'status-badge dim';
+        fcBadge.textContent = latest.fcConnected ? 'CONNECTED' : 'NOT CONNECTED';
+      }
+    } else {
+      $('more-smoke-adc').textContent = '--';
+      $('more-smoke-bar').style.width = '0%';
+      const sBadge = $('more-smoke-badge');
+      if (sBadge) { sBadge.className = 'status-badge dim'; sBadge.textContent = 'OFFLINE'; }
+
+      const fBadge = $('more-flame-badge');
+      if (fBadge) { fBadge.className = 'status-badge dim'; fBadge.textContent = 'OFFLINE'; }
+
+      const bBadge = $('more-buzzer-badge');
+      if (bBadge) { bBadge.className = 'status-badge dim'; bBadge.textContent = 'OFFLINE'; }
+
+      const gBadge = $('more-gps-badge');
+      if (gBadge) { gBadge.className = 'status-badge dim'; gBadge.textContent = 'OFFLINE'; }
+      $('more-gps-lat').textContent = '--';
+      $('more-gps-lon').textContent = '--';
+      $('more-gps-sats').textContent = '0 In View';
+      $('more-gps-time').textContent = 'Offline';
+
+      const fcBadge = $('more-fc-badge');
+      if (fcBadge) { fcBadge.className = 'status-badge dim'; fcBadge.textContent = 'NOT CONNECTED'; }
     }
   }
 
