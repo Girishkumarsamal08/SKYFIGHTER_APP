@@ -766,11 +766,14 @@ html, body {
 }
 
 .hud-top-left {
+  position: relative;
+  z-index: 4;
   font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 700;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   color: #ffffff;
   text-shadow: 0 1px 4px rgba(0,0,0,0.8);
@@ -794,10 +797,17 @@ html, body {
 }
 
 .hud-top-right {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 4;
   font-family: var(--font-mono);
   font-size: 11px;
   color: #ffffff;
   text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .hud-center-crosshair {
@@ -807,6 +817,7 @@ html, body {
   transform: translate(-50%, -50%);
   width: 80px;
   height: 80px;
+  z-index: 1;
 }
 
 .cross-line {
@@ -838,6 +849,9 @@ html, body {
 }
 
 .hud-bottom-bar {
+  position: relative;
+  z-index: 4;
+  margin-top: auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1467,6 +1481,8 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .settings-panel h3 {
@@ -1483,6 +1499,7 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 
 .form-group label {
@@ -1501,6 +1518,14 @@ html, body {
   font-size: 13px;
   outline: none;
   transition: border-color 0.2s ease;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.settings-panel .tactical-input,
+.settings-panel .tactical-select {
+  width: 100%;
 }
 
 .tactical-input:focus, .tactical-select:focus {
@@ -3080,62 +3105,572 @@ kbd {
 }
 
 /* ========================================================
-   RESPONSIVE QUERIES
+   LAYOUT HELPERS FOR AI CAM, DIAGNOSTICS & TOPOLOGY
+   (Desktop defaults preserved; overridden in responsive queries)
    ======================================================== */
+.ai-stats-grid {
+  grid-template-columns: repeat(6, 1fr);
+}
+
+.cam-ai-viewport {
+  background: #000000;
+  min-height: 520px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+}
+
+.cam-live-stream-img {
+  width: 100%;
+  height: 100%;
+  max-height: 540px;
+  object-fit: contain;
+  border-radius: 8px;
+  display: none;
+}
+
+.cam-fallback-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 28px;
+  text-align: center;
+  position: relative;
+  z-index: 3;
+  background: rgba(6, 10, 18, 0.88);
+  width: 100%;
+  min-height: 100%;
+}
+
+.cam-fallback-icon {
+  font-size: 42px;
+  margin-bottom: 12px;
+}
+
+.cam-fallback-title {
+  color: #00d4ff;
+  margin-bottom: 8px;
+  font-size: 18px;
+}
+
+.cam-fallback-desc {
+  color: #cbd5e1;
+  max-width: 580px;
+  font-size: 13px;
+  line-height: 1.6;
+  margin-bottom: 16px;
+}
+
+.cam-fallback-sub {
+  color: #8a96aa;
+  max-width: 540px;
+  font-size: 12px;
+  line-height: 1.5;
+  margin-bottom: 16px;
+}
+
+.cam-fallback-code {
+  padding: 10px 20px;
+  border-radius: 8px;
+  margin-bottom: 16px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  max-width: 100%;
+  word-break: break-word;
+}
+
+.cam-code-blue {
+  background: #0b1322;
+  border: 1px solid #1e293b;
+  color: #38bdf8;
+}
+
+.cam-code-green {
+  background: #111722;
+  border: 1px solid #273549;
+  color: #22c55e;
+  user-select: all;
+  font-weight: bold;
+}
+
+.cam-fallback-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.cam-fallback-actions .btn-primary,
+.cam-fallback-actions .btn-secondary {
+  padding: 10px 18px;
+}
+
+.cam-url-input {
+  min-width: 240px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.cam-backend-input {
+  width: 170px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.ai-status-thresholds-layout {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 16px;
+}
+
+.ai-status-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+
+.hw-telemetry-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+.topology-panel {
+  grid-column: span 2;
+}
+
+.topology-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+}
+
+.backend-connect-btn {
+  margin-top: 18px;
+  padding: 8px 18px;
+  font-size: 12px;
+}
+
+/* ========================================================
+   RESPONSIVE QUERIES (DESKTOP, TABLET & PHONE FLEXIBLE UI)
+   ======================================================== */
+@media (max-width: 1180px) {
+  .ai-stats-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .ai-status-thresholds-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 900px) {
   .tactical-sidebar {
     display: none;
   }
-  
+
   .mobile-tab-bar {
     display: flex;
+    overflow-x: auto;
+    overflow-y: hidden;
+    justify-content: flex-start;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px));
+    height: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom, 0px));
+    min-height: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom, 0px));
+    gap: 2px;
   }
-  
-  .dashboard-split-row {
+
+  .mobile-tab-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tab-btn {
+    min-width: 62px;
+    flex: 1 0 auto;
+    padding: 4px 6px;
+  }
+
+  .hud-header {
+    height: auto;
+    min-height: 54px;
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    gap: 8px;
+  }
+
+  .header-left {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .header-right {
+    flex-shrink: 0;
+    gap: 6px;
+  }
+
+  .header-center {
+    order: 3;
+    flex: 1 0 100%;
+    width: 100%;
+    padding-top: 6px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  .content-viewport {
+    padding: 14px;
+  }
+
+  .view-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .view-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .cockpit-title-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .panel-box-header {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .dashboard-split-row,
+  .dual-cockpit-grid,
+  .settings-grid,
+  .hw-telemetry-grid {
     grid-template-columns: 1fr;
   }
-  
-  .dual-cockpit-grid {
-    grid-template-columns: 1fr;
+
+  #thermal-display-container {
+    grid-template-columns: 1fr !important;
   }
-  
-  .settings-grid {
-    grid-template-columns: 1fr;
+
+  .topology-panel {
+    grid-column: auto;
   }
-  
+
+  .topology-grid {
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  }
+
+  .ai-status-cards-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
   .map-coordinates-bar {
     grid-template-columns: repeat(2, 1fr);
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .hud-header {
-    padding: 0 10px;
+    padding: 8px 10px;
+    gap: 6px;
   }
-  
-  .brand-sub {
-    display: none;
+
+  .brand-icon {
+    width: 28px;
+    height: 28px;
   }
-  
+
+  .brand-title {
+    font-size: 13px;
+    letter-spacing: 1px;
+    white-space: nowrap;
+  }
+
+  .brand-sub,
   .sim-pill {
     display: none;
   }
-  
-  .content-viewport {
-    padding: 10px;
+
+  .hud-btn {
+    padding: 5px 9px;
+    font-size: 11px;
   }
-  
-  .metric-grid {
+
+  .status-pill {
+    font-size: 10px;
+    padding: 3px 8px;
+  }
+
+  .content-viewport {
+    padding: 12px 10px 18px;
+  }
+
+  .screen-view {
+    gap: 14px;
+  }
+
+  .view-header h2 {
+    font-size: 17px;
+    line-height: 1.3;
+  }
+
+  .section-desc {
+    font-size: 11px;
+    word-break: break-word;
+  }
+
+  .hazard-banner {
+    flex-wrap: wrap;
+    padding: 12px 14px;
+    gap: 10px;
+  }
+
+  .banner-action-col {
+    width: 100%;
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .dashboard-instruments-ribbon {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .metric-grid,
+  .comprehensive-sensor-grid,
+  .downloads-grid,
+  .platform-guides-grid {
     grid-template-columns: 1fr;
+  }
+
+  .ai-stats-grid,
+  .ai-status-cards-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+
+  .metric-card {
+    padding: 12px;
+  }
+
+  .metric-value {
+    font-size: 20px;
+  }
+
+  .cam-ai-viewport {
+    aspect-ratio: auto;
+    min-height: 360px;
+    max-height: none;
+  }
+
+  #thermal-rgb-viewport,
+  #thermal-pseudo-viewport {
+    min-height: 260px !important;
+    aspect-ratio: 4 / 3;
+  }
+
+  .cam-fallback-box {
+    padding: 78px 14px 82px;
+  }
+
+  .cam-fallback-icon {
+    font-size: 32px;
+    margin-bottom: 8px;
+  }
+
+  .cam-fallback-title {
+    font-size: 15px;
+  }
+
+  .cam-fallback-desc,
+  .cam-fallback-sub {
+    font-size: 12px;
+    margin-bottom: 12px;
+  }
+
+  .cam-fallback-code {
+    font-size: 11px;
+    padding: 8px 12px;
+    margin-bottom: 12px;
+  }
+
+  .cam-fallback-actions .btn-primary,
+  .cam-fallback-actions .btn-secondary {
+    width: 100%;
+    padding: 9px 12px;
+    font-size: 12px;
+  }
+
+  .camera-hud-overlay {
+    padding: 10px;
+    justify-content: flex-start;
+  }
+
+  .hud-top-right {
+    position: static;
+    margin-top: 6px;
+  }
+
+  .hud-top-left,
+  .hud-top-right {
+    font-size: 10px;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .hud-bottom-bar {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .detection-pill,
+  .hud-drone-stats {
+    font-size: 10px;
+    padding: 3px 7px;
+  }
+
+  .camera-controls-bar {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .camera-controls-bar .control-item {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-left: 0 !important;
+  }
+
+  .camera-controls-bar .tactical-select,
+  .cam-url-input,
+  .cam-backend-input {
+    width: 100%;
+    min-width: 0;
+    flex: 1 1 100%;
+  }
+
+  .thermal-legend-bar {
+    width: auto;
+    max-width: 185px;
+    padding: 6px 8px;
+    bottom: 8px !important;
+    right: 8px !important;
+  }
+
+  .tactical-map-container {
+    aspect-ratio: 4 / 3;
+    min-height: 280px;
+  }
+
+  .map-hud-overlay {
+    top: 8px;
+    right: 8px;
+    gap: 6px;
+    max-width: calc(100% - 16px);
+  }
+
+  .map-status-pill {
+    font-size: 10px;
+    padding: 4px 8px;
+  }
+
+  .map-legend {
+    padding: 6px 8px;
+    font-size: 10px;
+  }
+
+  .incident-status-card {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 14px;
+  }
+
+  .tactical-table th,
+  .tactical-table td {
+    padding: 10px 10px;
+    font-size: 11px;
+    white-space: nowrap;
   }
 
   .flight-action-buttons-bar {
     grid-template-columns: 1fr 1fr;
   }
 
+  .pfd-instrument-container {
+    flex-wrap: wrap;
+  }
+
   .joystick-arena {
     width: 170px;
     height: 170px;
+  }
+
+  .form-row {
+    flex-wrap: wrap;
+  }
+
+  .form-row .btn-primary,
+  .form-row .btn-secondary {
+    flex: 1 1 auto;
+  }
+
+  .backend-connect-row {
+    flex-direction: column;
+    align-items: stretch !important;
+  }
+
+  .backend-connect-btn {
+    margin-top: 6px;
+    width: 100%;
+  }
+
+  .hero-about {
+    flex-direction: column;
+    text-align: center;
+    padding: 18px 14px;
+    gap: 14px;
+  }
+
+  .modal-dialog {
+    padding: 18px;
+  }
+}
+
+@media (max-width: 390px) {
+  .hud-header {
+    padding: 6px 8px;
+    gap: 4px;
+  }
+
+  .brand-title {
+    font-size: 12px;
+    letter-spacing: 0.5px;
+  }
+
+  .hud-btn {
+    padding: 4px 7px;
+    font-size: 10px;
+  }
+
+  .ai-stats-grid,
+  .ai-status-cards-grid,
+  .dashboard-instruments-ribbon,
+  .map-coordinates-bar,
+  .flight-action-buttons-bar {
+    grid-template-columns: 1fr;
+  }
+
+  .joystick-arena {
+    width: 150px;
+    height: 150px;
   }
 }
 

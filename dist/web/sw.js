@@ -4,7 +4,7 @@
  * Non-HTTP and WebSocket traffic bypasses the cache.
  */
 
-const CACHE_NAME = 'skyfighter-v1.3.0';
+const CACHE_NAME = 'skyfighter-v1.4.0';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',

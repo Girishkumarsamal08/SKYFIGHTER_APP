@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>FIRE GUARDIAN — AI Forest Surveillance & Environmental Monitoring</title>
   
   <meta name="description" content="Unified real-time forest monitoring dashboard with ESP32 environmental sensors, live ESP32-CAM streaming, pseudo-thermal imaging, and AI wildlife threat intelligence.">
@@ -452,7 +452,7 @@
           </div>
 
           <!-- Monitoring Statistics Cards Bar -->
-          <div class="metric-grid" style="grid-template-columns: repeat(6, 1fr); margin-bottom: 16px;">
+          <div class="metric-grid ai-stats-grid" style="margin-bottom: 16px;">
             <div class="metric-card">
               <div class="metric-header">
                 <span class="metric-label">TOTAL DETECTIONS</span>
@@ -509,34 +509,34 @@
           </div>
 
           <!-- Live Video Viewport Container -->
-          <div class="camera-canvas-container" id="camera-viewport-container-ai" style="background: #000; min-height: 520px; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; border-radius: 8px; overflow: hidden; border: 1px solid var(--border-subtle);">
-            <img id="drone-live-stream-img-ai" src="" style="width: 100%; height: 100%; max-height: 540px; object-fit: contain; border-radius: 8px; display: none;" alt="Live ESP32-CAM Feed" onerror="this.style.display='none'; document.getElementById('cam-fallback-box-ai').style.display='flex';">
+          <div class="camera-canvas-container cam-ai-viewport" id="camera-viewport-container-ai">
+            <img id="drone-live-stream-img-ai" src="" class="cam-live-stream-img" alt="Live ESP32-CAM Feed" onerror="this.style.display='none'; document.getElementById('cam-fallback-box-ai').style.display='flex';">
             
             <!-- Fallback Standby Box if camera or backend is not reachable -->
-            <div id="cam-fallback-box-ai" style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px; text-align: center;">
-              <span style="font-size: 42px; margin-bottom: 12px;">📡</span>
-              <h3 style="color: #00d4ff; margin-bottom: 8px; font-size: 18px;">ESP32-CAM Live Video Stream Standby</h3>
-              <p style="color: #cbd5e1; max-width: 580px; font-size: 13px; line-height: 1.6; margin-bottom: 16px;">
+            <div id="cam-fallback-box-ai" class="cam-fallback-box">
+              <span class="cam-fallback-icon">📡</span>
+              <h3 class="cam-fallback-title">ESP32-CAM Live Video Stream Standby</h3>
+              <p class="cam-fallback-desc">
                 The video stream comes directly from the AI-Thinker ESP32-CAM with TY-OV3660 camera.
                 Connect your laptop or mobile device Wi-Fi to:
               </p>
-              <div style="background: #0b1322; padding: 12px 24px; border-radius: 8px; border: 1px solid #1e293b; margin-bottom: 16px; font-family: monospace; font-size: 13px; color: #38bdf8;">
+              <div class="cam-fallback-code cam-code-blue">
                 Wi-Fi SSID: <strong>FIRE-GUARDIAN-CAM</strong> &nbsp;|&nbsp; Stream: <strong>http://192.168.4.1/stream</strong>
               </div>
-              <p style="color: #8a96aa; max-width: 540px; font-size: 12px; line-height: 1.5; margin-bottom: 18px;">
+              <p class="cam-fallback-sub">
                 If running the local YOLO AI vision inference service on this laptop, launch:
               </p>
-              <div style="background: #111722; padding: 10px 20px; border-radius: 8px; border: 1px solid #273549; margin-bottom: 18px; font-family: monospace; color: #22c55e; font-size: 13px; user-select: all; font-weight: bold;">
+              <div class="cam-fallback-code cam-code-green">
                 python3 -m ai_pipeline.service.main
               </div>
-              <div style="display: flex; gap: 12px; flex-wrap: wrap; justify-content: center;">
-                <button id="btn-retry-stream-direct" class="btn-primary" style="padding: 10px 20px; font-weight: 600;">
+              <div class="cam-fallback-actions">
+                <button id="btn-retry-stream-direct" class="btn-primary">
                   🔄 Retry Direct ESP32-CAM (192.168.4.1)
                 </button>
-                <button id="btn-retry-stream-8000" class="btn-secondary" style="padding: 10px 20px;">
+                <button id="btn-retry-stream-8000" class="btn-secondary">
                   ⚡ Connect via AI Backend (:8000)
                 </button>
-                <button id="btn-retry-stream-5050" class="btn-secondary" style="padding: 10px 20px;">
+                <button id="btn-retry-stream-5050" class="btn-secondary">
                   🚀 Try Port 5050 Feed
                 </button>
               </div>
@@ -579,14 +579,14 @@
                 <option value="flask_gcs">🐍 Flask GCS Feed (http://localhost:5050)</option>
               </select>
             </div>
-            <div class="control-item" id="esp32-url-group-ai" style="display: flex;">
+            <div class="control-item" id="esp32-url-group-ai">
               <label>Camera Stream Endpoint:</label>
-              <input type="text" id="input-esp32-url-ai" class="tactical-select" style="min-width: 240px; font-family: monospace; font-size: 12px;" value="http://192.168.4.1/stream">
+              <input type="text" id="input-esp32-url-ai" class="tactical-select cam-url-input" value="http://192.168.4.1/stream">
               <button id="btn-apply-esp32-url-ai" class="btn-primary" style="padding: 6px 12px; font-size: 12px;">Apply URL</button>
             </div>
             <div class="control-item">
               <label>AI Backend URL:</label>
-              <input type="text" id="input-backend-url-ai" class="tactical-select" style="width: 170px; font-family: monospace; font-size: 12px;" value="http://localhost:8000">
+              <input type="text" id="input-backend-url-ai" class="tactical-select cam-backend-input" value="http://localhost:8000">
             </div>
             <div class="control-item">
               <label>Payload Spray:</label>
@@ -595,8 +595,8 @@
           </div>
 
           <!-- AI Detection Status & Thresholds Panel -->
-          <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 16px; margin-top: 16px;">
-            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;">
+          <div class="ai-status-thresholds-layout" style="margin-top: 16px;">
+            <div class="ai-status-cards-grid">
               <div class="metric-card" id="status-card-person-ai" style="border-left: 3px solid #22c55e;">
                 <div class="metric-header">
                   <span class="metric-label">👤 PERSON STATUS</span>
@@ -729,8 +729,8 @@
 
           <!-- HARDWARE LIMITATION NOTICE (MANDATORY REQUIREMENT) -->
           <div class="thermal-limitation-notice" style="background: linear-gradient(135deg, rgba(245, 158, 11, 0.12) 0%, rgba(15, 23, 42, 0.95) 100%); border: 1px solid rgba(245, 158, 11, 0.4); border-left: 4px solid #f59e0b; border-radius: 8px; padding: 14px 18px; margin-bottom: 16px;">
-            <div style="display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
-              <div style="flex: 1; min-width: 280px;">
+            <div class="thermal-notice-row" style="display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+              <div style="flex: 1; min-width: 220px;">
                 <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
                   <span style="background: #f59e0b; color: #000; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 4px; letter-spacing: 0.5px;">HARDWARE LIMITATION NOTICE</span>
                   <strong style="color: #fbbf24; font-size: 14px;">PSEUDO-THERMAL / RGB-DERIVED VISUALIZATION</strong>
@@ -872,7 +872,7 @@
           </div>
 
           <!-- Hardware Telemetry Cards Grid -->
-          <div class="diagnostics-grid" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 20px;">
+          <div class="diagnostics-grid hw-telemetry-grid" style="margin-bottom: 20px;">
             
             <!-- 1. MQ-2 SMOKE SENSOR (GPIO 34 AO) -->
             <div class="diag-card" id="card-sensor-mq2" style="background: #0d131f; border: 1px solid var(--border-subtle); border-radius: 8px; padding: 16px;">
@@ -1502,8 +1502,8 @@
             </div>
 
             <!-- Central Hardware Topology & Multi-Device Health Panel -->
-            <div class="settings-panel" style="grid-column: span 2; margin-top: 16px;">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+            <div class="settings-panel topology-panel" style="margin-top: 16px;">
+              <div class="topology-header-row" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 10px; flex-wrap: wrap;">
                 <div>
                   <h3 style="margin: 0; font-size: 16px;">Hardware Topology &amp; Board Connection States</h3>
                   <p class="panel-desc" style="margin: 4px 0 0 0; font-size: 12px;">Live connection states for individual drone boards and backend telemetry service.</p>
@@ -1515,7 +1515,7 @@
               </div>
 
               <!-- 5-Board Hardware Status Grid -->
-              <div style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 16px;">
+              <div class="topology-grid" style="margin-bottom: 16px;">
                 <div class="device-card" id="dev-card-backend" style="background: #111a2c; border: 1px solid var(--border-subtle); border-radius: 6px; padding: 12px; text-align: center;">
                   <div style="font-size: 22px; margin-bottom: 4px;">🖥️</div>
                   <div style="font-size: 12px; font-weight: bold; color: #fff;">Backend API</div>
@@ -1543,12 +1543,12 @@
                 </div>
               </div>
 
-              <div class="form-row" style="align-items: center; gap: 12px; background: rgba(0,0,0,0.2); padding: 12px; border-radius: 6px;">
+              <div class="form-row backend-connect-row" style="align-items: center; gap: 12px; background: rgba(0,0,0,0.2); padding: 12px; border-radius: 6px;">
                 <div class="form-group" style="flex: 1; margin: 0;">
                   <label style="font-size: 12px;">FIRE GUARDIAN Backend Service URL:</label>
                   <input type="text" id="input-backend-service-url" value="http://localhost:4000" class="tactical-input" style="font-family: monospace; font-size: 12px;">
                 </div>
-                <button id="btn-save-backend-url" class="btn-primary" style="margin-top: 18px; padding: 8px 18px; font-size: 12px;">Connect to Backend</button>
+                <button id="btn-save-backend-url" class="btn-primary backend-connect-btn">Connect to Backend</button>
               </div>
             </div>
           </div>
@@ -1743,6 +1743,14 @@
       <button class="tab-btn" data-screen="flight">
         <span class="tab-icon">🕹️</span>
         <span class="tab-label">Flight</span>
+      </button>
+      <button class="tab-btn" data-screen="connection">
+        <span class="tab-icon">📶</span>
+        <span class="tab-label">Connect</span>
+      </button>
+      <button class="tab-btn" data-screen="history">
+        <span class="tab-icon">📜</span>
+        <span class="tab-label">Logs</span>
       </button>
       <button class="tab-btn" data-screen="about">
         <span class="tab-icon">ℹ️</span>
