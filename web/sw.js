@@ -1,10 +1,9 @@
 /**
- * SKYFIGHTER PWA Service Worker (v1.1)
- * Caches static application assets for offline launch.
- * Non-HTTP and WebSocket traffic bypasses the cache.
+ * SKYFIGHTER PWA Service Worker (v2.5.0)
+ * Uses Network-First for static app shell assets and NEVER caches API or ESP32 hardware requests.
  */
 
-const CACHE_NAME = 'skyfighter-v1.4.0';
+const CACHE_NAME = 'skyfighter-v2.5.0';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -20,54 +19,48 @@ const ASSETS_TO_CACHE = [
 ];
 
 self.addEventListener('install', (event) => {
+  self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(ASSETS_TO_CACHE);
-    }).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS_TO_CACHE))
   );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
-        keys.map((key) => {
-          if (key !== CACHE_NAME) {
-            return caches.delete(key);
-          }
-        })
-      );
-    }).then(() => self.clients.claim())
+    caches.keys()
+      .then((keys) => Promise.all(keys.map((key) => (key !== CACHE_NAME ? caches.delete(key) : null))))
+      .then(() => self.clients.claim())
   );
 });
 
 self.addEventListener('fetch', (event) => {
   const request = event.request;
-  
-  // Skip non-GET requests or WebSocket handshakes
-  if (request.method !== 'GET' || request.url.startsWith('ws:') || request.url.startsWith('wss:')) {
+  if (request.method !== 'GET') return;
+
+  const url = new URL(request.url);
+
+  // Never intercept cross-origin requests (localhost:4000, 192.168.4.1, 192.168.4.2, tiles, CDNs)
+  // and never intercept API telemetry routes (/api/*).
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) {
     return;
   }
 
+  // Network-First for app shell so deployments appear immediately while offline fallback still works
   event.respondWith(
-    caches.match(request).then((cachedResponse) => {
-      if (cachedResponse) {
-        // Fetch in background to update cache (stale-while-revalidate for static files)
-        fetch(request).then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, networkResponse));
-          }
-        }).catch(() => {/* Offline */});
-
-        return cachedResponse;
-      }
-
-      return fetch(request).catch(() => {
-        // Fallback for navigation requests
-        if (request.mode === 'navigate') {
-          return caches.match('./index.html');
+    fetch(request, { cache: 'no-store' })
+      .then((networkResponse) => {
+        if (networkResponse && networkResponse.status === 200) {
+          const copy = networkResponse.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
         }
-      });
-    })
+        return networkResponse;
+      })
+      .catch(() =>
+        caches.match(request).then((cached) => {
+          if (cached) return cached;
+          if (request.mode === 'navigate') return caches.match('./index.html');
+          return Response.error();
+        })
+      )
   );
 });

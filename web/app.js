@@ -245,6 +245,7 @@ if (document.readyState === 'loading') {
 function initServiceWorker() {
   if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
     navigator.serviceWorker.register('./sw.js').then((reg) => {
+      reg.update().catch(() => {});
       console.log('[PWA] Service Worker registered successfully:', reg.scope);
     }).catch((err) => {
       console.warn('[PWA] Service Worker registration skipped or failed:', err);
