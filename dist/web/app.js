@@ -60,14 +60,21 @@ const state = {
   verticalSpeed_ms: 0.0,
   groundSpeed_kmh: 0.0,
   battery: {
-    voltage_v: 15.68,
-    percentage: 98,
-    current_a: 0.8,
-    cells: [3.92, 3.91, 3.93, 3.92]
+    voltage_v: null,
+    percentage: null,
+    current_a: null,
+    cells: null
   },
-  pressure_hpa: 1013.25,
-  rssi_dbm: -52,
+  pressure_hpa: null,
+  rssi_dbm: null,
   gamepadIndex: null,
+  lastValidGpsFix: null,
+  gpsTrail: [],
+  trailClearedAtMs: 0,
+  lastBridgeStatus: null,
+  wasDevkitOnline: false,
+  cameraOnline: false,
+  devkitOnline: false,
   
   // Telemetry Snapshot (Standby: no fake observations)
   telemetry: {
@@ -93,11 +100,16 @@ const state = {
       temperature_c: null,
       humidity_pct: null,
       mq2_adc: null,
+      mq2_warming_up: false,
+      smoke_threshold: null,
+      smoke_detected: false,
       flame_detected: null,
       buzzer_active: false,
       mpu_connected: false,
       mpu_temperature_c: null,
       esp32_connected: false,
+      wifi_mode: null,
+      ip_address: null,
       last_update_ts: null
     },
     smokeWarnThreshold: 1200,
@@ -114,7 +126,11 @@ const state = {
       latitude: null,
       longitude: null,
       satellites: 0,
-      altitude_m: null
+      hdop: null,
+      altitude_m: null,
+      speed_kmh: null,
+      age_ms: null,
+      receiving: false
     },
     battery: {
       voltage_v: null, // Unwired in physical hardware
@@ -262,6 +278,10 @@ function initNavigation() {
       btn.classList.toggle('active', btn.dataset.screen === screenId);
     });
 
+    if (screenId === 'map' && typeof window.skyRefreshMapView === 'function') {
+      setTimeout(() => window.skyRefreshMapView(), 80);
+    }
+
     logEvent('SYSTEM', `Switched view to ${screenId.toUpperCase()}`);
   }
 
@@ -360,16 +380,6 @@ function initTelemetryLoop() {
     }
     renderTelemetryUI();
   }, 500);
-
-  // Monitor latency & telemetry freshness every 1 second
-  setInterval(() => {
-    const age = Date.now() - state.lastTelemetryTimestamp;
-    state.telemetryAgeMs = age;
-    const latencyEl = document.getElementById('latency-text');
-    if (latencyEl) {
-      latencyEl.textContent = state.isSimulation ? 'LATENCY: 12ms (SIM)' : `AGE: ${age}ms`;
-    }
-  }, 1000);
 }
 
 function updateSimulatedTelemetry() {
@@ -527,6 +537,23 @@ function syncAlertCenter() {
   const count = state.activeAlerts ? state.activeAlerts.length : 0;
   if (countPill) countPill.textContent = `${count} ACTIVE`;
 
+  const dashRecent = document.getElementById('dashboard-recent-alerts');
+  if (dashRecent) {
+    if (count === 0) {
+      dashRecent.innerHTML = '<div class="empty-state">No active fire or smoke alerts recorded.</div>';
+    } else {
+      dashRecent.innerHTML = state.activeAlerts.slice(0, 4).map((alt) => `
+        <div class="alert-item-card ${alt.severity === 'CRITICAL' ? 'crit-hazard' : 'warn-hazard'}" style="padding:10px 12px;">
+          <div style="flex:1;">
+            <strong style="color:#fff;font-size:12px;">${alt.title}</strong>
+            <div style="font-size:11px;color:#cbd5e1;margin-top:2px;">${alt.description}</div>
+            <div style="font-size:10px;color:#8a96aa;font-family:monospace;margin-top:4px;">${alt.timeStr} &bull; ${alt.coords || 'GPS SIGNAL NOT AVAILABLE'}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+  }
+
   if (count === 0) {
     container.innerHTML = `
       <div id="empty-alerts-state" style="text-align: center; color: #8a96aa; padding: 24px; font-size: 13px;">
@@ -593,34 +620,65 @@ window.acknowledgeAlert = function(id) {
   const idx = state.activeAlerts.findIndex(a => a.id === id);
   if (idx !== -1) {
     const [ack] = state.activeAlerts.splice(idx, 1);
+    const inc = state.incidents.find(i => i.id === id);
+    if (inc) inc.status = 'acknowledged';
+    const gwUrl = ((window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && window.location.port === '4000')
+      ? window.location.origin
+      : (localStorage.getItem('fireguardian_backend_url') || 'http://localhost:4000').replace(/\/+$/, '');
+    fetch(`${gwUrl}/api/events/${encodeURIComponent(id)}/acknowledge`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ operator: 'OPERATOR' })
+    }).catch(() => {});
     logEvent('ALERT', `Alert ${ack.id} acknowledged: ${ack.title}`);
     syncAlertCenter();
+    renderIncidentsTable();
     updateAlertCounter();
   }
 };
 
 function addActiveAlert(alertObj) {
   if (!state.activeAlerts) state.activeAlerts = [];
-  const exists = state.activeAlerts.some(a => a.type === alertObj.type && (Date.now() - a.timestamp_ms < 10000));
+  const now = Date.now();
+  const ts = alertObj.timestamp_ms || now;
+  const dedupType = alertObj.type || alertObj.id;
+  const exists = state.activeAlerts.some(
+    a => (a.id === alertObj.id || (a.type || a.id) === dedupType) && (now - (a.timestamp_ms || 0) < 15000)
+  );
   if (!exists) {
-    state.activeAlerts.unshift(alertObj);
+    const normalized = {
+      ...alertObj,
+      type: dedupType,
+      timestamp_ms: ts,
+      timeStr: alertObj.timeStr || new Date(ts).toLocaleTimeString(),
+      coords: alertObj.coords || 'GPS SIGNAL NOT AVAILABLE'
+    };
+    state.activeAlerts.unshift(normalized);
     if (state.activeAlerts.length > 25) state.activeAlerts.pop();
-    
-    // Also log to history
-    state.incidents.unshift({
-      id: alertObj.id,
-      timestamp_ms: alertObj.timestamp_ms,
-      timeStr: alertObj.timeStr,
-      severity: alertObj.severity,
-      source: alertObj.source_type === 'HARDWARE' ? 'ESP32 Hardware' : 'AI Vision',
-      type: alertObj.title,
-      coords: alertObj.coords,
-      status: 'active',
-      maxTempC: 0
-    });
-    if (state.incidents.length > 50) state.incidents.pop();
 
-    if (state.browserAudioAlertsEnabled) {
+    // Sync to persistent table queue (skip duplicates within 15s)
+    const dupIncident = state.incidents.some(
+      i => (i.id === normalized.id || i.typeKey === dedupType) && (now - (i.timestamp_ms || 0) < 15000)
+    );
+    if (!dupIncident) {
+      state.incidents.unshift({
+        id: normalized.id,
+        typeKey: dedupType,
+        timestamp_ms: ts,
+        timeStr: normalized.timeStr,
+        severity: normalized.severity || 'HIGH',
+        source: normalized.source_type === 'HARDWARE' ? 'ESP32 Hardware' : (normalized.source_type === 'AI_VISION' ? 'AI Vision' : 'System'),
+        type: normalized.title,
+        sensor_detail: normalized.sensor_detail || '--',
+        coords: normalized.coords,
+        lat: typeof normalized.lat === 'number' ? normalized.lat : null,
+        lon: typeof normalized.lon === 'number' ? normalized.lon : null,
+        status: 'active'
+      });
+      if (state.incidents.length > 50) state.incidents.pop();
+    }
+
+    if (state.browserAudioAlertsEnabled && (normalized.severity === 'CRITICAL' || normalized.severity === 'HIGH')) {
       playBuzzer(true);
     }
     syncAlertCenter();
@@ -775,13 +833,20 @@ function renderTelemetryUI() {
   const warnThresh = state.smokeWarnThreshold || 1200;
   const critThresh = state.smokeCritThreshold || 2400;
 
+  const pulseDot = document.querySelector('.sidebar-footer .pulse-indicator');
+
   if (!isLive && !isSim) {
     // ----------------------------------------------------
     // STANDBY DISCONNECTED STATE (Drone not connected)
     // ----------------------------------------------------
     if (connPill && connLabel) {
-      connPill.className = 'status-pill status-disconnected';
-      connLabel.textContent = 'NOT CONNECTED';
+      if (state.cameraOnline) {
+        connPill.className = 'status-pill status-waiting';
+        connLabel.textContent = 'CAM ONLINE (ESP32 WAIT)';
+      } else {
+        connPill.className = 'status-pill status-disconnected';
+        connLabel.textContent = 'DRONE OFFLINE';
+      }
     }
     if (armedPill && armedLabel) {
       armedPill.className = 'status-pill status-disarmed';
@@ -792,38 +857,69 @@ function renderTelemetryUI() {
       gpsLabel.textContent = 'GPS: OFFLINE';
     }
     if (simBadge) {
-      simBadge.textContent = 'DRONE NOT CONNECTED';
-      simBadge.className = 'sim-pill disconnected';
+      simBadge.textContent = state.cameraOnline ? 'CAM ONLINE' : 'DRONE NOT CONNECTED';
+      simBadge.className = state.cameraOnline ? 'sim-pill active' : 'sim-pill disconnected';
     }
     if (latencyEl) {
-      latencyEl.textContent = 'LINK: DISCONNECTED (192.168.4.1)';
+      latencyEl.textContent = state.cameraOnline ? 'LINK: CAM ONLY' : 'LINK: OFFLINE';
+    }
+    if (pulseDot) {
+      pulseDot.style.background = state.cameraOnline ? '#f59e0b' : '#ef4444';
+      pulseDot.style.animation = 'none';
     }
 
-    // Dashboard values: disconnected placeholders
-    setElemText('val-temp', '-- °C');
+    // Uninstalled optional hardware stays explicitly NOT INSTALLED / NOT AVAILABLE
+    setElemText('val-temp', 'NOT INSTALLED');
     setElemStyle('bar-temp', 'width', '0%');
-    setElemText('sub-temp', 'Drone not connected');
+    setElemText('sub-temp', 'Hardware sensor not wired');
+    setElemText('val-temp-f', 'Unavailable');
+    setElemText('status-temp', 'NOT INSTALLED');
 
-    setElemText('val-humidity', '-- %');
+    setElemText('val-humidity', 'NOT INSTALLED');
     setElemStyle('bar-humidity', 'width', '0%');
-    setElemText('sub-humidity', 'Drone not connected');
+    setElemText('sub-humidity', 'Hardware sensor not wired');
+    setElemText('sub-humidity-risk', 'Unavailable');
+    setElemText('status-humidity', 'NOT INSTALLED');
+
+    setElemText('val-batt-pct', 'NOT AVAILABLE');
+    setElemStyle('bar-batt', 'width', '0%');
+    setElemText('sub-batt-voltage', 'INA219 telemetry not wired');
+    ['cell-v-1', 'cell-v-2', 'cell-v-3', 'cell-v-4'].forEach(id => setElemText(id, '--'));
+    setElemText('battery-label', 'BATTERY: NOT INSTALLED');
+
+    setElemText('val-pressure', 'NOT INSTALLED');
+    setElemStyle('bar-pressure', 'width', '0%');
+    setElemText('sub-pressure', 'Barometer sensor not wired');
+    setElemText('val-pressure-inhg', 'Unavailable');
+    setElemText('status-baro', 'NOT INSTALLED');
 
     setElemText('val-smoke', '-- ADC');
     setElemStyle('bar-smoke', 'width', '0%');
-    setElemText('sub-smoke', 'Drone not connected');
+    setElemText('sub-smoke', 'ESP32 DevKit offline');
+    setElemText('val-smoke-ppm', 'Raw 12-bit ADC (No PPM)');
+    setElemText('status-smoke', 'OFFLINE');
+    setElemClass('status-smoke', 'badge-sensor-status badge-warn');
 
     const valFlame = document.getElementById('val-flame');
     if (valFlame) {
       valFlame.textContent = 'NOT CONNECTED';
       valFlame.className = 'metric-value text-dim';
     }
-    setElemText('sub-flame', 'Sensor offline');
+    setElemText('sub-flame', 'Active-LOW • Sensor offline');
+    setElemText('status-flame', 'OFFLINE');
+    setElemClass('status-flame', 'badge-sensor-status badge-warn');
 
-    setElemText('val-attitude', 'NOT CONNECTED');
-    setElemText('sub-mpu', 'IMU offline');
+    setElemText('val-coords', 'GPS SIGNAL NOT AVAILABLE');
+    setElemText('sub-gps', 'Awaiting ESP32 DevKit telemetry');
+    setElemText('gps-hdop-val', 'HDOP: --');
+    setElemText('status-gps', 'NO FIX');
+    setElemClass('status-gps', 'badge-sensor-status badge-warn');
 
-    setElemText('val-coords', 'NOT CONNECTED');
-    setElemText('sub-gps', 'GPS offline');
+    setElemText('val-rssi', '-- dBm');
+    setElemStyle('bar-rssi', 'width', '0%');
+    setElemText('sub-rssi', 'Drone Wi-Fi disconnected');
+    setElemText('link-latency-detail', 'Ping: -- ms');
+    setElemText('status-link', 'DISCONNECTED');
 
     // Standby Hazard Banner
     const banner = document.getElementById('dashboard-hazard-banner');
@@ -833,16 +929,9 @@ function renderTelemetryUI() {
     if (banner && hTitle && hDesc && hIcon) {
       banner.className = 'hazard-banner banner-disconnected';
       hTitle.textContent = 'DRONE NOT CONNECTED';
-      hDesc.textContent = 'No live telemetry stream detected. Connect device to drone Wi-Fi (SKYFIGHTER_GATEWAY) or connect via USB. Real sensor data will appear once connected.';
+      hDesc.textContent = 'Connect MacBook Wi-Fi to FIRE-GUARDIAN-CAM (while keeping Ethernet internet connected) and run the local gateway (:4000).';
       hIcon.textContent = '📡';
     }
-
-    // Map Standby Readouts
-    setElemText('map-lat', '--');
-    setElemText('map-lon', '--');
-    setElemText('map-alt', '--');
-    setElemText('map-sats', 'GPS Offline');
-    setElemText('map-drone-pos', 'DRONE: NOT CONNECTED');
 
     // Real Hardware Sensor Monitoring Cards (SCREEN 4) Standby
     setElemText('val-mq2-raw-ao', '-- / 4095');
@@ -864,8 +953,9 @@ function renderTelemetryUI() {
 
     setElemText('diag-gps-lat', '--');
     setElemText('diag-gps-lon', '--');
-    setElemText('diag-gps-sat-count', '-- Locked');
-    setElemText('diag-gps-fix-type', 'Awaiting Lock');
+    setElemText('diag-gps-sat-count', '-- / --');
+    setElemText('diag-gps-alt-spd', '-- / --');
+    setElemText('diag-gps-fix-type', 'GPS OFFLINE');
     setElemText('status-gps-diag-badge', 'OFFLINE');
     setElemStyle('status-gps-diag-badge', 'background', 'rgba(239,68,68,0.2)');
     setElemStyle('status-gps-diag-badge', 'color', '#ef4444');
@@ -878,28 +968,31 @@ function renderTelemetryUI() {
     setElemText('diag-sensor-last-ts', '--');
     setElemText('diag-telemetry-status', 'Awaiting Packets');
 
-    // Standby Mini-Instruments
-    setElemText('dash-roll-deg', 'R: 0.0°');
-    setElemText('dash-pitch-deg', 'P: 0.0°');
-    setElemText('dash-heading-text', '--°');
-    setElemText('dash-alt-val', '0.0 m');
-    setElemText('dash-alt-sub', 'AGL: 0.0m | MSL: --m');
-    setElemText('dash-vspeed-tag', 'V.SPD: +0.0 m/s');
-    setElemText('dash-speed-val', '0.0 km/h');
-    setElemText('dash-speed-sub', '0.0 m/s | 0.0 knots');
-    setElemText('dash-throttle-tag', 'THROTTLE: 0%');
+    // Standby Mini-Instruments (no fake attitude/altitude)
+    setElemText('dash-roll-deg', 'NOT INSTALLED');
+    setElemText('dash-pitch-deg', 'FC OFFLINE');
+    setElemText('dash-heading-text', 'NOT INSTALLED');
+    setElemText('dash-alt-val', '-- m');
+    setElemText('dash-alt-sub', 'GPS fix required');
+    setElemText('dash-vspeed-tag', 'FC V.SPD: NOT INSTALLED');
+    setElemText('dash-speed-val', '-- km/h');
+    setElemText('dash-speed-sub', 'GPS fix required');
+    setElemText('dash-throttle-tag', 'FC THROTTLE: NOT INSTALLED');
 
     // Standby Cockpit Ribbon
     setElemText('hud-flight-arm', 'DISARMED');
     setElemClass('hud-flight-arm', 'hud-val text-red');
-    setElemText('hud-flight-mode', 'STABILIZE');
-    setElemText('hud-flight-alt', '0.0 m');
-    setElemText('hud-flight-vspeed', '+0.0 m/s');
-    setElemText('hud-flight-speed', '0.0 km/h');
-    setElemText('hud-flight-batt', '-- V (--%)');
-    setElemText('hud-flight-heading', '--°');
+    setElemText('hud-flight-mode', 'NOT CONNECTED');
+    setElemText('hud-flight-alt', '-- m');
+    setElemText('hud-flight-vspeed', 'N/A');
+    setElemText('hud-flight-speed', '-- km/h');
+    setElemText('hud-flight-batt', 'NOT INSTALLED');
+    setElemText('hud-flight-heading', 'N/A');
     setElemText('hud-flight-link', 'OFFLINE');
 
+    if (typeof window.skyUpdateGpsMap === 'function') {
+      window.skyUpdateGpsMap();
+    }
     syncAlertCenter();
     renderIncidentsTable();
     return;
@@ -911,7 +1004,7 @@ function renderTelemetryUI() {
   if (connPill && connLabel) {
     if (isLive) {
       connPill.className = 'status-pill status-connected';
-      connLabel.textContent = 'CONNECTED (ESP32)';
+      connLabel.textContent = state.cameraOnline ? 'CONNECTED (ESP32 + CAM)' : 'CONNECTED (ESP32)';
     } else {
       connPill.className = 'status-pill status-simulated';
       connLabel.textContent = 'SIMULATION ACTIVE';
@@ -923,26 +1016,103 @@ function renderTelemetryUI() {
     simBadge.className = isSim ? 'sim-pill active' : 'sim-pill';
   }
 
+  if (latencyEl) {
+    const liveAge = state.lastTelemetryTimestamp > 0 ? Math.max(0, Date.now() - state.lastTelemetryTimestamp) : 0;
+    latencyEl.textContent = isSim ? 'LINK: SIMULATION' : `LINK: LIVE (${liveAge}ms)`;
+  }
+  if (pulseDot) {
+    pulseDot.style.background = '#22c55e';
+    pulseDot.style.animation = '';
+  }
+
   if (armedPill && armedLabel) {
     armedPill.className = `status-pill ${f.armed ? 'status-armed' : 'status-disarmed'}`;
     armedLabel.textContent = f.armed ? (isSim ? 'ARMED (SIM)' : 'ARMED') : 'DISARMED';
   }
 
-  const mq2Val = s && s.mq2_adc !== null ? s.mq2_adc : 420;
-  const flameDetected = s && s.flame_detected === true;
+  const mq2Val = (s && typeof s.mq2_adc === 'number') ? s.mq2_adc : null;
+  const mq2WarmingUp = Boolean(s && s.mq2_warming_up);
+  const fwSmokeDetected = Boolean(s && s.smoke_detected);
+  const flameDetected = Boolean(s && s.flame_detected === true);
+  const activeHwThresh = (s && typeof s.smoke_threshold === 'number') ? s.smoke_threshold : warnThresh;
+  const validCoordsStr = (g && g.valid && typeof g.latitude === 'number' && typeof g.longitude === 'number')
+    ? `${g.latitude.toFixed(6)}, ${g.longitude.toFixed(6)}`
+    : 'GPS SIGNAL NOT AVAILABLE';
 
-  // 1. MQ-2 Smoke Sensor (Real Hardware GPIO 34 AO)
-  if (s && s.mq2_adc !== null) {
-    setElemText('val-smoke', `${s.mq2_adc} ADC`);
-    setElemText('val-mq2-raw-ao', `${s.mq2_adc} / 4095`);
-    const sPct = Math.min(100, Math.max(0, (s.mq2_adc / 4095) * 100));
+  // Uninstalled optional sensors remain NOT INSTALLED unless real sensor provides values
+  if (s && typeof s.temperature_c === 'number') {
+    setElemText('val-temp', `${s.temperature_c.toFixed(1)} °C`);
+    setElemText('sub-temp', 'Live temperature');
+    setElemText('val-temp-f', `${(s.temperature_c * 9 / 5 + 32).toFixed(1)} °F`);
+    setElemText('status-temp', s.temperature_c > 50 ? 'HIGH' : 'NOMINAL');
+  } else {
+    setElemText('val-temp', 'NOT INSTALLED');
+    setElemStyle('bar-temp', 'width', '0%');
+    setElemText('sub-temp', 'No DHT22/BME280 connected');
+    setElemText('val-temp-f', 'Unavailable');
+    setElemText('status-temp', 'NOT INSTALLED');
+  }
+
+  if (s && typeof s.humidity_pct === 'number') {
+    setElemText('val-humidity', `${s.humidity_pct.toFixed(1)} %`);
+    setElemText('sub-humidity', 'Live humidity');
+    setElemText('status-humidity', 'NORMAL');
+  } else {
+    setElemText('val-humidity', 'NOT INSTALLED');
+    setElemStyle('bar-humidity', 'width', '0%');
+    setElemText('sub-humidity', 'No humidity sensor wired');
+    setElemText('sub-humidity-risk', 'Unavailable');
+    setElemText('status-humidity', 'NOT INSTALLED');
+  }
+
+  if (isSim && state.battery.voltage_v) {
+    setElemText('val-batt-pct', `${Math.round(state.battery.percentage)}%`);
+    setElemStyle('bar-batt', 'width', `${Math.min(100, state.battery.percentage)}%`);
+    setElemText('sub-batt-voltage', `SIM: ${state.battery.voltage_v}V | ${state.battery.current_a}A`);
+    setElemText('battery-label', `SIM BATT: ${state.battery.voltage_v}V`);
+  } else {
+    setElemText('val-batt-pct', 'NOT AVAILABLE');
+    setElemStyle('bar-batt', 'width', '0%');
+    setElemText('sub-batt-voltage', 'INA219 battery sensor not wired');
+    ['cell-v-1', 'cell-v-2', 'cell-v-3', 'cell-v-4'].forEach(id => setElemText(id, '--'));
+    setElemText('battery-label', 'BATTERY: NOT INSTALLED');
+  }
+
+  if (isSim && typeof state.pressure_hpa === 'number') {
+    setElemText('val-pressure', `${state.pressure_hpa} hPa`);
+    setElemText('status-baro', 'SIMULATED');
+  } else {
+    setElemText('val-pressure', 'NOT INSTALLED');
+    setElemStyle('bar-pressure', 'width', '0%');
+    setElemText('sub-pressure', 'No BMP280 barometer wired');
+    setElemText('val-pressure-inhg', 'Unavailable');
+    setElemText('status-baro', 'NOT INSTALLED');
+  }
+
+  // 1. MQ-2 Smoke Sensor (Real Hardware GPIO 34 AO — Raw ADC only)
+  if (mq2Val !== null) {
+    setElemText('val-smoke', `${mq2Val} ADC`);
+    setElemText('val-mq2-raw-ao', `${mq2Val} / 4095`);
+    setElemText('val-smoke-ppm', `ESP32 Thr: ${activeHwThresh} | Raw ADC (No PPM)`);
+    const sPct = Math.min(100, Math.max(0, (mq2Val / 4095) * 100));
     setElemStyle('bar-smoke', 'width', `${sPct}%`);
     setElemStyle('bar-mq2-fill', 'width', `${sPct}%`);
 
     const badgeSmoke = document.getElementById('status-smoke-badge');
     const barMq2 = document.getElementById('bar-mq2-fill');
 
-    if (s.mq2_adc >= critThresh) {
+    if (mq2WarmingUp) {
+      setElemText('sub-smoke', 'Heater warming up (~60s)');
+      if (badgeSmoke) {
+        badgeSmoke.textContent = 'WARMING UP';
+        badgeSmoke.style.background = '#f59e0b';
+        badgeSmoke.style.color = '#000000';
+      }
+      if (barMq2) barMq2.style.background = '#f59e0b';
+      setElemText('status-smoke', 'WARMUP');
+      setElemClass('status-smoke', 'badge-sensor-status badge-warn');
+    } else if (fwSmokeDetected || mq2Val >= critThresh) {
+      setElemText('sub-smoke', `HAZARD! ADC ${mq2Val} >= threshold`);
       if (badgeSmoke) {
         badgeSmoke.textContent = 'CRITICAL';
         badgeSmoke.style.background = '#ef4444';
@@ -951,17 +1121,23 @@ function renderTelemetryUI() {
       if (barMq2) barMq2.style.background = '#ef4444';
       setElemText('status-smoke', 'CRITICAL');
       setElemClass('status-smoke', 'badge-sensor-status badge-alert');
-      addActiveAlert({
-        id: 'ALERT-MQ2-CRIT',
-        severity: 'CRITICAL',
-        source_type: 'HARDWARE',
-        title: 'Critical Smoke Level (GPIO 34)',
-        description: `MQ-2 sensor raw reading of ${s.mq2_adc} ADC exceeds critical threshold (${critThresh}). Immediate hazard!`,
-        timeStr: new Date().toLocaleTimeString(),
-        coords: g && g.valid ? `${g.latitude.toFixed(6)}, ${g.longitude.toFixed(6)}` : 'SECTOR ALPHA',
-        sensor_detail: `GPIO 34 ADC: ${s.mq2_adc}`
-      });
-    } else if (s.mq2_adc >= warnThresh) {
+      if (isSim) {
+        addActiveAlert({
+          id: 'ALERT-MQ2-CRIT',
+          type: 'SMOKE_DETECTED',
+          severity: 'CRITICAL',
+          source_type: 'HARDWARE',
+          title: 'Critical Smoke Level (GPIO 34)',
+          description: `MQ-2 sensor raw reading of ${mq2Val} ADC crossed alarm threshold.`,
+          timeStr: new Date().toLocaleTimeString(),
+          coords: validCoordsStr,
+          lat: g?.latitude,
+          lon: g?.longitude,
+          sensor_detail: `GPIO 34 ADC: ${mq2Val}`
+        });
+      }
+    } else if (mq2Val >= warnThresh) {
+      setElemText('sub-smoke', `Elevated ADC (${mq2Val} >= ${warnThresh})`);
       if (badgeSmoke) {
         badgeSmoke.textContent = 'WARNING';
         badgeSmoke.style.background = '#f59e0b';
@@ -970,17 +1146,23 @@ function renderTelemetryUI() {
       if (barMq2) barMq2.style.background = '#f59e0b';
       setElemText('status-smoke', 'WARNING');
       setElemClass('status-smoke', 'badge-sensor-status badge-warn');
-      addActiveAlert({
-        id: 'ALERT-MQ2-WARN',
-        severity: 'HIGH',
-        source_type: 'HARDWARE',
-        title: 'Elevated Smoke Anomaly (GPIO 34)',
-        description: `MQ-2 sensor raw reading of ${s.mq2_adc} ADC crossed warning threshold (${warnThresh}).`,
-        timeStr: new Date().toLocaleTimeString(),
-        coords: g && g.valid ? `${g.latitude.toFixed(6)}, ${g.longitude.toFixed(6)}` : 'SECTOR ALPHA',
-        sensor_detail: `GPIO 34 ADC: ${s.mq2_adc}`
-      });
+      if (isSim) {
+        addActiveAlert({
+          id: 'ALERT-MQ2-WARN',
+          type: 'SMOKE_WARNING',
+          severity: 'HIGH',
+          source_type: 'HARDWARE',
+          title: 'Elevated Smoke Anomaly (GPIO 34)',
+          description: `MQ-2 sensor raw reading of ${mq2Val} ADC crossed warning threshold (${warnThresh}).`,
+          timeStr: new Date().toLocaleTimeString(),
+          coords: validCoordsStr,
+          lat: g?.latitude,
+          lon: g?.longitude,
+          sensor_detail: `GPIO 34 ADC: ${mq2Val}`
+        });
+      }
     } else {
+      setElemText('sub-smoke', 'Live GPIO 34 ADC active');
       if (badgeSmoke) {
         badgeSmoke.textContent = 'SAFE';
         badgeSmoke.style.background = '#22c55e';
@@ -1004,6 +1186,8 @@ function renderTelemetryUI() {
       valFlame.textContent = 'ACTIVE FLAME!';
       valFlame.className = 'metric-value flame-alert';
     }
+    setElemStyle('bar-flame', 'width', '100%');
+    setElemText('sub-flame', 'GPIO 27 Active-LOW (0V) triggered!');
     if (badgeFlame) {
       badgeFlame.textContent = '🔥 DETECTED';
       badgeFlame.style.background = '#ef4444';
@@ -1021,21 +1205,28 @@ function renderTelemetryUI() {
     setElemText('status-flame', 'ALERT: FLAME');
     setElemClass('status-flame', 'badge-sensor-status badge-alert');
 
-    addActiveAlert({
-      id: 'ALERT-FLAME-HW',
-      severity: 'CRITICAL',
-      source_type: 'HARDWARE',
-      title: 'Active Flame Detected (GPIO 27)',
-      description: 'Optical flame sensor DO pin triggered Active-LOW (0V). Infrared combustion radiation detected.',
-      timeStr: new Date().toLocaleTimeString(),
-      coords: g && g.valid ? `${g.latitude.toFixed(6)}, ${g.longitude.toFixed(6)}` : 'SECTOR ALPHA',
-      sensor_detail: 'GPIO 27: LOW (0V)'
-    });
+    if (isSim) {
+      addActiveAlert({
+        id: 'ALERT-FLAME-HW',
+        type: 'FLAME_DETECTED',
+        severity: 'CRITICAL',
+        source_type: 'HARDWARE',
+        title: 'Active Flame Detected (GPIO 27)',
+        description: 'Optical flame sensor DO pin triggered Active-LOW (0V). Infrared combustion radiation detected.',
+        timeStr: new Date().toLocaleTimeString(),
+        coords: validCoordsStr,
+        lat: g?.latitude,
+        lon: g?.longitude,
+        sensor_detail: 'GPIO 27: LOW (0V)'
+      });
+    }
   } else {
     if (valFlame) {
       valFlame.textContent = 'CLEAR';
       valFlame.className = 'metric-value flame-safe';
     }
+    setElemStyle('bar-flame', 'width', '0%');
+    setElemText('sub-flame', 'GPIO 27 HIGH (3.3V) — Clear');
     if (badgeFlame) {
       badgeFlame.textContent = 'NOT DETECTED';
       badgeFlame.style.background = '#22c55e';
@@ -1054,8 +1245,8 @@ function renderTelemetryUI() {
     setElemClass('status-flame', 'badge-sensor-status badge-ok');
   }
 
-  // 3. Hardware Buzzer (GPIO 25)
-  const buzzerActive = (s && s.buzzer_active) || flameDetected || (mq2Val >= critThresh);
+  // 3. Hardware Buzzer (GPIO 25 — follows OR logic: flame || smoke)
+  const buzzerActive = Boolean((s && s.buzzer_active) || flameDetected || fwSmokeDetected);
   const badgeBuzzer = document.getElementById('status-buzzer-badge');
   const buzzerIcon = document.getElementById('buzzer-sensor-icon');
   const buzzerText = document.getElementById('val-buzzer-state-text');
@@ -1083,15 +1274,43 @@ function renderTelemetryUI() {
     }
   }
 
+  // Radio Link & RSSI card
+  if (typeof state.rssi_dbm === 'number') {
+    setElemText('val-rssi', `${state.rssi_dbm} dBm`);
+    const rssiPct = Math.min(100, Math.max(0, ((state.rssi_dbm + 100) / 60) * 100));
+    setElemStyle('bar-rssi', 'width', `${rssiPct}%`);
+    setElemText('sub-rssi', `${s?.wifi_mode || 'STA'} @ ${s?.ip_address || '192.168.4.2'}`);
+    setElemText('status-link', 'CONNECTED');
+  } else {
+    setElemText('val-rssi', isLive ? 'LOCAL LINK' : '-- dBm');
+    setElemStyle('bar-rssi', 'width', isLive ? '80%' : '0%');
+    setElemText('sub-rssi', isLive ? `${s?.wifi_mode || 'HTTP'} @ ${s?.ip_address || '192.168.4.x'}` : 'Link disconnected');
+    setElemText('status-link', isLive ? 'ONLINE' : 'DISCONNECTED');
+  }
+  setElemText('link-latency-detail', `Age: ${state.telemetryAgeMs || 0} ms`);
+
   // 4. GPS Receiver NEO-7M (GPIO 16, 17)
-  const gValid = g && g.valid && g.latitude !== null && g.longitude !== null;
+  const gValid = Boolean(
+    g && g.valid && typeof g.latitude === 'number' && typeof g.longitude === 'number' && !(g.latitude === 0 && g.longitude === 0)
+  );
+  const satsNum = typeof g?.satellites === 'number' ? g.satellites : 0;
+  const hdopTxt = (typeof g?.hdop === 'number' && g.hdop > 0) ? g.hdop.toFixed(2) : '--';
+  const altTxt = (typeof g?.altitude_m === 'number') ? `${g.altitude_m.toFixed(1)} m` : 'Unavailable';
+  const spdTxt = (typeof g?.speed_kmh === 'number') ? `${g.speed_kmh.toFixed(1)} km/h` : 'Unavailable';
+
   if (gValid) {
     setElemText('val-coords', `${g.latitude.toFixed(6)}, ${g.longitude.toFixed(6)}`);
-    setElemText('sub-gps', `Alt: ${g.altitude_m}m | Sats: ${g.satellites || 9}`);
+    setElemStyle('bar-gps', 'width', `${Math.min(100, (satsNum / 12) * 100)}%`);
+    setElemText('sub-gps', `Sats: ${satsNum}${typeof g.altitude_m === 'number' ? ` | Alt: ${g.altitude_m.toFixed(1)}m` : ''}`);
+    setElemText('gps-hdop-val', `HDOP: ${hdopTxt}`);
+    setElemText('status-gps', '3D FIX');
+    setElemClass('status-gps', 'badge-sensor-status badge-ok');
+
     setElemText('diag-gps-lat', `${g.latitude.toFixed(6)}°`);
     setElemText('diag-gps-lon', `${g.longitude.toFixed(6)}°`);
-    setElemText('diag-gps-sat-count', `${g.satellites || 9} Locked`);
-    setElemText('diag-gps-fix-type', 'Differential 3D Fix');
+    setElemText('diag-gps-sat-count', `${satsNum} / ${hdopTxt}`);
+    setElemText('diag-gps-alt-spd', `${altTxt} / ${spdTxt}`);
+    setElemText('diag-gps-fix-type', 'Valid NEO-7M Fix');
     const badgeGpsDiag = document.getElementById('status-gps-diag-badge');
     if (badgeGpsDiag) {
       badgeGpsDiag.textContent = '3D FIX LOCKED';
@@ -1100,20 +1319,48 @@ function renderTelemetryUI() {
     }
     setElemText('map-lat', `${g.latitude.toFixed(6)}°`);
     setElemText('map-lon', `${g.longitude.toFixed(6)}°`);
-    setElemText('map-alt', `${g.altitude_m || 24.5} m`);
-    setElemText('map-sats', `${g.satellites || 9} Locked (3D Fix)`);
-    setElemText('map-drone-pos', `DRONE: ${g.latitude.toFixed(6)} N, ${g.longitude.toFixed(6)} E`);
+    setElemText('map-alt', altTxt);
+    setElemText('map-speed', spdTxt);
+    setElemText('map-sats', `${satsNum} Locked`);
+    setElemText('map-hdop', hdopTxt);
+    setElemText('map-fix-status', 'LIVE 3D FIX');
+    setElemText('map-last-update', s?.last_update_ts ? new Date(s.last_update_ts).toLocaleTimeString() : new Date().toLocaleTimeString());
+    setElemText('map-drone-pos', `DRONE: ${g.latitude.toFixed(6)}, ${g.longitude.toFixed(6)}`);
     if (gpsPill && gpsLabel) {
       gpsPill.className = 'status-pill status-armed';
-      gpsLabel.textContent = `GPS: 3D FIX (${g.satellites || 9})`;
+      gpsLabel.textContent = `GPS: FIX (${satsNum})`;
     }
+    const diagGpsLink = document.getElementById('diag-gps-google-link');
+    if (diagGpsLink) {
+      diagGpsLink.href = `https://www.google.com/maps?q=${g.latitude},${g.longitude}`;
+      diagGpsLink.classList.remove('hidden');
+    }
+    setElemText('cap-rth', `FIX LOCKED (${satsNum} SATS)`);
+    setElemClass('cap-rth', 'cap-status cap-on');
   } else {
+    const lastFix = state.lastValidGpsFix;
+    const diagGpsLink = document.getElementById('diag-gps-google-link');
+    if (diagGpsLink) {
+      if (lastFix && typeof lastFix.latitude === 'number' && typeof lastFix.longitude === 'number') {
+        diagGpsLink.href = `https://www.google.com/maps?q=${lastFix.latitude},${lastFix.longitude}`;
+        diagGpsLink.textContent = '🗺 Open Last Known GPS in Google Maps';
+        diagGpsLink.classList.remove('hidden');
+      } else {
+        diagGpsLink.classList.add('hidden');
+      }
+    }
     setElemText('val-coords', 'GPS SIGNAL NOT AVAILABLE');
-    setElemText('sub-gps', 'Awaiting NEO-7M satellite lock');
+    setElemStyle('bar-gps', 'width', '0%');
+    setElemText('sub-gps', g?.receiving ? `Searching satellites (seen: ${satsNum})` : 'Waiting for NEO-7M outdoor fix');
+    setElemText('gps-hdop-val', `HDOP: ${hdopTxt}`);
+    setElemText('status-gps', 'NO FIX');
+    setElemClass('status-gps', 'badge-sensor-status badge-warn');
+
     setElemText('diag-gps-lat', '--');
     setElemText('diag-gps-lon', '--');
-    setElemText('diag-gps-sat-count', `${g && g.satellites ? g.satellites : 0} Locked`);
-    setElemText('diag-gps-fix-type', 'GPS SIGNAL NOT AVAILABLE');
+    setElemText('diag-gps-sat-count', `${satsNum} / ${hdopTxt}`);
+    setElemText('diag-gps-alt-spd', '-- / --');
+    setElemText('diag-gps-fix-type', g?.receiving ? 'Searching (No Fix)' : 'GPS SIGNAL NOT AVAILABLE');
     const badgeGpsDiag = document.getElementById('status-gps-diag-badge');
     if (badgeGpsDiag) {
       badgeGpsDiag.textContent = 'NO FIX';
@@ -1123,27 +1370,34 @@ function renderTelemetryUI() {
     setElemText('map-lat', '--');
     setElemText('map-lon', '--');
     setElemText('map-alt', '--');
-    setElemText('map-sats', 'No Fix');
+    setElemText('map-speed', '--');
+    setElemText('map-sats', g?.receiving ? `Searching (${satsNum})` : 'No Fix');
+    setElemText('map-hdop', hdopTxt);
+    setElemText('map-fix-status', lastFix ? 'NO CURRENT FIX (LAST KNOWN HELD)' : 'GPS SIGNAL NOT AVAILABLE');
+    setElemText('map-last-update', lastFix ? `Last fix: ${new Date(lastFix.timestamp).toLocaleTimeString()}` : '--');
     setElemText('map-drone-pos', 'DRONE: GPS SIGNAL NOT AVAILABLE');
     if (gpsPill && gpsLabel) {
       gpsPill.className = 'status-pill status-disconnected';
       gpsLabel.textContent = 'GPS: NO FIX';
     }
+    setElemText('cap-rth', 'AWAITING GPS FIX');
+    setElemClass('cap-rth', 'cap-status cap-off');
   }
 
   // 5. Autonomous Safety Interlock
   const safetyBadge = document.getElementById('status-safety-badge');
   if (safetyBadge) {
-    safetyBadge.textContent = (flameDetected || (mq2Val >= warnThresh)) ? 'TRIGGERED' : 'MONITORING';
-    safetyBadge.style.background = (flameDetected || (mq2Val >= warnThresh)) ? '#ef4444' : '#22c55e';
-    safetyBadge.style.color = (flameDetected || (mq2Val >= warnThresh)) ? '#fff' : '#000';
+    const dangerNow = flameDetected || fwSmokeDetected || (mq2Val !== null && mq2Val >= warnThresh);
+    safetyBadge.textContent = dangerNow ? 'TRIGGERED' : 'MONITORING';
+    safetyBadge.style.background = dangerNow ? '#ef4444' : '#22c55e';
+    safetyBadge.style.color = dangerNow ? '#fff' : '#000';
   }
 
   // 6. ESP32 DevKit Link Health
-  const nowTimeStr = new Date().toLocaleTimeString();
+  const lastTs = s?.last_update_ts ? new Date(s.last_update_ts).toLocaleTimeString() : new Date().toLocaleTimeString();
   const espBadge = document.getElementById('esp32-hw-conn-badge');
   if (espBadge) {
-    espBadge.textContent = 'ESP32: ONLINE';
+    espBadge.textContent = isSim ? 'ESP32: SIMULATED' : 'ESP32: ONLINE';
     espBadge.style.background = 'rgba(34, 197, 94, 0.2)';
     espBadge.style.color = '#22c55e';
     espBadge.style.borderColor = '#22c55e';
@@ -1154,60 +1408,83 @@ function renderTelemetryUI() {
     badgeSys.style.background = '#22c55e';
     badgeSys.style.color = '#000000';
   }
-  setElemText('diag-esp-link-state', 'CONNECTED');
-  setElemText('diag-sensor-last-ts', nowTimeStr);
-  setElemText('diag-telemetry-status', 'Active Telemetry Stream');
+  setElemText('diag-esp-link-state', isSim ? 'SIMULATED' : 'CONNECTED');
+  setElemText('diag-sensor-last-ts', lastTs);
+  setElemText('diag-telemetry-status', isSim ? 'Demo Simulation Stream' : `Live Gateway (${s?.ip_address || '192.168.4.2'})`);
 
-  // Mini-Instruments & PFD
-  const rollDeg = (state.sticks.roll * 25);
-  const pitchDeg = (state.sticks.pitch * 20);
-  const heading = state.heading_deg || 180;
-  const cardinal = getCardinal(heading);
-
-  setElemText('dash-roll-deg', `R: ${rollDeg.toFixed(1)}°`);
-  setElemText('dash-pitch-deg', `P: ${pitchDeg.toFixed(1)}°`);
-  setElemText('dash-heading-text', `${heading}° ${cardinal}`);
-  setElemText('dash-alt-val', `${(state.altitude_m || 0).toFixed(1)} m`);
-  setElemText('dash-alt-sub', `AGL: ${(state.altitude_m || 0).toFixed(1)}m | MSL: ${((state.altitude_m || 0) + 124).toFixed(0)}m`);
-  setElemText('dash-vspeed-tag', `V.SPD: ${(state.verticalSpeed_ms || 0) >= 0 ? '+' : ''}${(state.verticalSpeed_ms || 0).toFixed(1)} m/s`);
-  setElemText('dash-speed-val', `${(state.groundSpeed_kmh || 0).toFixed(1)} km/h`);
-  setElemText('dash-speed-sub', `${((state.groundSpeed_kmh || 0) / 3.6).toFixed(1)} m/s | ${((state.groundSpeed_kmh || 0) * 0.5399).toFixed(1)} kts`);
-  setElemText('dash-throttle-tag', `THROTTLE: ${Math.round(state.sticks.throttle * 100)}%`);
-
-  const miniHorizonSky = document.getElementById('dash-horizon-sky');
-  if (miniHorizonSky) {
-    miniHorizonSky.style.transform = `translateY(${pitchDeg * 0.8}px) rotate(${-rollDeg}deg)`;
+  // Mini-Instruments & PFD — honest GPS speed/alt when live, Flight Controller only if wired/simulated
+  const fcConnected = Boolean(isSim || (f && f.connected));
+  if (fcConnected) {
+    const rollDeg = (state.sticks.roll * 25);
+    const pitchDeg = (state.sticks.pitch * 20);
+    const heading = state.heading_deg || 0;
+    const cardinal = getCardinal(heading);
+    setElemText('dash-roll-deg', `R: ${rollDeg.toFixed(1)}°`);
+    setElemText('dash-pitch-deg', `P: ${pitchDeg.toFixed(1)}°`);
+    setElemText('dash-heading-text', `${heading}° ${cardinal}`);
+    setElemText('dash-vspeed-tag', `V.SPD: ${(state.verticalSpeed_ms || 0) >= 0 ? '+' : ''}${(state.verticalSpeed_ms || 0).toFixed(1)} m/s`);
+    setElemText('dash-throttle-tag', `THROTTLE: ${Math.round(state.sticks.throttle * 100)}%`);
+    setElemText('hud-flight-mode', state.flightMode);
+    setElemText('hud-flight-batt', state.battery.voltage_v ? `${state.battery.voltage_v}V (${Math.round(state.battery.percentage)}%)` : 'NOT INSTALLED');
+    setElemText('hud-flight-heading', `${heading}° ${cardinal}`);
+  } else {
+    setElemText('dash-roll-deg', 'FC NOT CONNECTED');
+    setElemText('dash-pitch-deg', 'NO IMU');
+    setElemText('dash-heading-text', 'NOT INSTALLED');
+    setElemText('dash-vspeed-tag', 'FC V.SPD: NOT INSTALLED');
+    setElemText('dash-throttle-tag', 'FC THROTTLE: NOT INSTALLED');
+    setElemText('hud-flight-mode', 'FC OFFLINE');
+    setElemText('hud-flight-batt', 'NOT INSTALLED');
+    setElemText('hud-flight-heading', 'N/A');
   }
-  const miniCompassNeedle = document.getElementById('dash-compass-needle');
-  if (miniCompassNeedle) {
-    miniCompassNeedle.style.transform = `rotate(${heading}deg)`;
-  }
 
-  // Cockpit Ribbon
+  const liveAlt = gValid && typeof g.altitude_m === 'number' ? g.altitude_m : (fcConnected ? state.altitude_m : null);
+  const liveSpd = gValid && typeof g.speed_kmh === 'number' ? g.speed_kmh : (fcConnected ? state.groundSpeed_kmh : null);
+  setElemText('dash-alt-val', liveAlt !== null ? `${liveAlt.toFixed(1)} m` : '-- m');
+  setElemText('dash-alt-sub', liveAlt !== null ? `NEO-7M GPS Altitude` : 'GPS altitude unavailable');
+  setElemText('dash-speed-val', liveSpd !== null ? `${liveSpd.toFixed(1)} km/h` : '-- km/h');
+  setElemText('dash-speed-sub', liveSpd !== null ? `${(liveSpd / 3.6).toFixed(1)} m/s groundspeed` : 'GPS speed unavailable');
+
   setElemText('hud-flight-arm', state.isArmed ? 'ARMED' : 'DISARMED');
   setElemClass('hud-flight-arm', `hud-val ${state.isArmed ? 'text-green' : 'text-red'}`);
-  setElemText('hud-flight-mode', state.flightMode);
-  setElemText('hud-flight-alt', `${(state.altitude_m || 0).toFixed(1)} m`);
-  setElemText('hud-flight-vspeed', `${(state.verticalSpeed_ms || 0) >= 0 ? '+' : ''}${(state.verticalSpeed_ms || 0).toFixed(1)} m/s`);
-  setElemText('hud-flight-speed', `${(state.groundSpeed_kmh || 0).toFixed(1)} km/h`);
-  setElemText('hud-flight-batt', `${state.battery.voltage_v || 15.6}V (${Math.round(state.battery.percentage || 98)}%)`);
-  setElemText('hud-flight-heading', `${heading}° ${cardinal}`);
-  setElemText('hud-flight-link', `${state.isSimulation ? '14' : state.telemetryAgeMs}ms / 30Hz`);
+  setElemText('hud-flight-alt', liveAlt !== null ? `${liveAlt.toFixed(1)} m` : '-- m');
+  setElemText('hud-flight-vspeed', fcConnected ? `${(state.verticalSpeed_ms || 0).toFixed(1)} m/s` : 'N/A');
+  setElemText('hud-flight-speed', liveSpd !== null ? `${liveSpd.toFixed(1)} km/h` : '-- km/h');
+  setElemText('hud-flight-link', `${state.telemetryAgeMs || 0}ms / 1Hz`);
 
   // Hazard banner evaluation
-  const hazard = evaluateCompositeHazard(s, isLive || isSim, false);
   const banner = document.getElementById('dashboard-hazard-banner');
   const hTitle = document.getElementById('hazard-title');
   const hDesc = document.getElementById('hazard-desc');
   const hIcon = document.getElementById('hazard-icon');
 
   if (banner && hTitle && hDesc && hIcon) {
-    banner.className = `hazard-banner banner-${hazard.severity === 'critical' ? 'critical' : (hazard.severity === 'warning' ? 'warning' : 'normal')}`;
-    hTitle.textContent = hazard.state.replace(/_/g, ' ');
-    hDesc.textContent = hazard.message;
-    hIcon.textContent = hazard.severity === 'critical' ? '🔥' : (hazard.severity === 'warning' ? '⚠️' : '🛡️');
+    if (flameDetected && fwSmokeDetected) {
+      banner.className = 'hazard-banner banner-critical';
+      hTitle.textContent = 'CRITICAL: FLAME & SMOKE DETECTED';
+      hDesc.textContent = `Flame (GPIO 27) + MQ-2 (${mq2Val} ADC) triggered! ESP32 buzzer active.`;
+      hIcon.textContent = '🔥';
+    } else if (flameDetected) {
+      banner.className = 'hazard-banner banner-critical';
+      hTitle.textContent = 'CRITICAL: FLAME DETECTED (GPIO 27)';
+      hDesc.textContent = `Optical IR flame sensor Active-LOW triggered. Coordinates: ${validCoordsStr}.`;
+      hIcon.textContent = '🔥';
+    } else if (fwSmokeDetected || (mq2Val !== null && mq2Val >= critThresh)) {
+      banner.className = 'hazard-banner banner-warning';
+      hTitle.textContent = 'WARNING: SMOKE THRESHOLD EXCEEDED (MQ-2)';
+      hDesc.textContent = `MQ-2 GPIO 34 reading ${mq2Val} ADC exceeded threshold. Coordinates: ${validCoordsStr}.`;
+      hIcon.textContent = '💨';
+    } else {
+      banner.className = 'hazard-banner banner-normal';
+      hTitle.textContent = isSim ? 'DEMO SIMULATION: SYSTEM NOMINAL' : 'ESP32 CONNECTED: SYSTEM NOMINAL';
+      hDesc.textContent = `Flame CLEAR | MQ-2: ${mq2Val ?? '--'} ADC | GPS: ${gValid ? `${satsNum} sats` : 'Searching'}`;
+      hIcon.textContent = '🛡️';
+    }
   }
 
+  if (typeof window.skyUpdateGpsMap === 'function') {
+    window.skyUpdateGpsMap();
+  }
   syncAlertCenter();
   renderIncidentsTable();
 }
@@ -1239,19 +1516,30 @@ function renderIncidentsTable() {
   const tbody = document.getElementById('incidents-table-body');
   if (!tbody) return;
 
-  tbody.innerHTML = state.incidents.map((inc) => `
-    <tr>
-      <td>${inc.timeStr}</td>
-      <td><span class="badge-severity badge-${inc.severity}">${inc.severity.toUpperCase()}</span></td>
-      <td>${inc.source}</td>
-      <td><strong>${inc.type}</strong> (${inc.maxTempC}°C)</td>
-      <td><code>${inc.coords}</code></td>
-      <td><span class="guide-badge">${inc.status.toUpperCase()}</span></td>
-      <td>
-        <button class="btn-action-sm" onclick="window.skyVerifyIncident('${inc.id}')">Verify</button>
-      </td>
-    </tr>
-  `).join('');
+  if (!state.incidents || state.incidents.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#8a96aa;padding:18px;">No hardware or fire incidents logged yet.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = state.incidents.map((inc) => {
+    const sev = String(inc.severity || 'HIGH').toLowerCase();
+    const coordsHtml = (typeof inc.lat === 'number' && typeof inc.lon === 'number')
+      ? `<a href="https://www.google.com/maps?q=${inc.lat},${inc.lon}" target="_blank" rel="noopener noreferrer" style="color:#00d4ff;">${inc.coords}</a>`
+      : `<code>${inc.coords || 'GPS SIGNAL NOT AVAILABLE'}</code>`;
+    return `
+      <tr>
+        <td style="font-family:monospace;font-size:11px;">${inc.timeStr}</td>
+        <td>${inc.source || 'ESP32 Hardware'}</td>
+        <td><strong>${inc.type}</strong></td>
+        <td><span class="badge-severity badge-${sev}">${String(inc.severity || 'HIGH').toUpperCase()}</span></td>
+        <td style="font-family:monospace;font-size:11px;">${inc.sensor_detail || '--'}</td>
+        <td>${coordsHtml}</td>
+        <td>
+          <button class="btn-action-sm" onclick="window.skyVerifyIncident('${inc.id}')">${inc.status === 'acknowledged' || inc.status === 'human_verified' ? '✓ Verified' : 'Verify'}</button>
+        </td>
+      </tr>
+    `;
+  }).join('');
 }
 
 window.skyVerifyIncident = function(id) {
@@ -1642,96 +1930,248 @@ function initSimulatedCanvases() {
       }
     }
 
-    // 3. Render Tactical Vector Map Canvas
-    if (canvasMap) {
-      const mCtx = canvasMap.getContext('2d');
-      const mw = canvasMap.width;
-      const mh = canvasMap.height;
-
-      if (!isLive && !isSim) {
-        drawStandbyHUD(mCtx, mw, mh, 'TACTICAL VECTOR MAP — STANDBY', 'Waiting for GPS telemetry from drone Wi-Fi', 'Antenna outdoors required for 3D fix');
-      } else {
-        // Dark tactical map background with grid
-        mCtx.fillStyle = '#0a0f18';
-        mCtx.fillRect(0, 0, mw, mh);
-
-        mCtx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
-        mCtx.lineWidth = 1;
-        const gridSize = 40;
-        for (let x = 0; x < mw; x += gridSize) {
-          mCtx.beginPath();
-          mCtx.moveTo(x, 0);
-          mCtx.lineTo(x, mh);
-          mCtx.stroke();
-        }
-        for (let y = 0; y < mh; y += gridSize) {
-          mCtx.beginPath();
-          mCtx.moveTo(0, y);
-          mCtx.lineTo(mw, y);
-          mCtx.stroke();
-        }
-
-        // Home base coordinates marker
-        const homeX = mw * 0.3;
-        const homeY = mh * 0.7;
-        mCtx.fillStyle = '#00f076';
-        mCtx.beginPath();
-        mCtx.arc(homeX, homeY, 6, 0, Math.PI * 2);
-        mCtx.fill();
-        mCtx.fillStyle = '#8a96aa';
-        mCtx.font = '10px monospace';
-        mCtx.fillText('HOME BASE (PILOT)', homeX + 10, homeY + 4);
-
-        // Drone Position & Heading Cone
-        const droneX = mw * 0.52 + Math.sin(tick * 0.2) * 20;
-        const droneY = mh * 0.48 + Math.cos(tick * 0.2) * 15;
-
-        // Heading cone
-        mCtx.fillStyle = 'rgba(0, 229, 255, 0.15)';
-        mCtx.beginPath();
-        mCtx.moveTo(droneX, droneY);
-        mCtx.arc(droneX, droneY, 60, -0.6, 0.6);
-        mCtx.closePath();
-        mCtx.fill();
-
-        // Drone icon
-        mCtx.fillStyle = '#00e5ff';
-        mCtx.beginPath();
-        mCtx.moveTo(droneX, droneY - 10);
-        mCtx.lineTo(droneX + 8, droneY + 8);
-        mCtx.lineTo(droneX, droneY + 4);
-        mCtx.lineTo(droneX - 8, droneY + 8);
-        mCtx.closePath();
-        mCtx.fill();
-
-        // Pulsing Fire Incident Marker
-        if (state.activeScenario === 'fire_smoke') {
-          const fireMapX = mw * 0.7;
-          const fireMapY = mh * 0.35;
-          const pulseR = 12 + Math.sin(tick * 3) * 6;
-
-          mCtx.strokeStyle = 'rgba(255, 59, 48, 0.8)';
-          mCtx.lineWidth = 2;
-          mCtx.beginPath();
-          mCtx.arc(fireMapX, fireMapY, pulseR, 0, Math.PI * 2);
-          mCtx.stroke();
-
-          mCtx.fillStyle = '#ff3b30';
-          mCtx.beginPath();
-          mCtx.arc(fireMapX, fireMapY, 6, 0, Math.PI * 2);
-          mCtx.fill();
-
-          mCtx.fillStyle = '#ff6b00';
-          mCtx.font = 'bold 11px monospace';
-          mCtx.fillText('INCIDENT #101 [348°C]', fireMapX + 14, fireMapY + 4);
-        }
-      }
+    // 3. Offline Canvas Fallback ONLY when Leaflet is unavailable (no synthetic sine-wave movement)
+    if (canvasMap && typeof window.L === 'undefined') {
+      drawFallbackGpsCanvas(canvasMap, mCtx => drawStandbyHUD(mCtx, canvasMap.width, canvasMap.height, 'GPS OFFLINE / NO LEAFLET MAP', 'Connect Ethernet internet for OpenStreetMap tiles', 'NEO-7M coordinates will still plot here when fixed'));
     }
 
     requestAnimationFrame(renderFrame);
   }
 
   requestAnimationFrame(renderFrame);
+
+  // ========================================================
+  // INTERACTIVE GPS TRACKING MAP (LEAFLET + OFFLINE CANVAS FALLBACK)
+  // ========================================================
+  let leafletMap = null;
+  let leafletDroneMarker = null;
+  let leafletLastFixMarker = null;
+  let leafletTrailLine = null;
+  let leafletTileLayer = null;
+  let mapAutoCenteredOnce = false;
+
+  const btnCenterDrone = document.getElementById('btn-map-center-drone');
+  const btnClearPins = document.getElementById('btn-map-clear-pins');
+
+  function ensureLeafletMap() {
+    const mapDiv = document.getElementById('leaflet-tactical-map');
+    const fallbackCanvas = document.getElementById('canvas-tactical-map');
+    if (!mapDiv || typeof window.L === 'undefined') {
+      if (mapDiv) mapDiv.style.display = 'none';
+      if (fallbackCanvas) fallbackCanvas.style.display = 'block';
+      return null;
+    }
+
+    if (fallbackCanvas) fallbackCanvas.style.display = 'none';
+    mapDiv.style.display = 'block';
+
+    if (!leafletMap) {
+      leafletMap = window.L.map(mapDiv, {
+        center: [20.5937, 78.9629],
+        zoom: 4,
+        zoomControl: true,
+        attributionControl: true
+      });
+      leafletTileLayer = window.L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        maxZoom: 19,
+        subdomains: 'abcd',
+        attribution: '&copy; OpenStreetMap &copy; CARTO'
+      });
+      leafletTileLayer.addTo(leafletMap);
+      leafletTrailLine = window.L.polyline([], {
+        color: '#00d4ff',
+        weight: 3,
+        opacity: 0.85
+      }).addTo(leafletMap);
+    }
+    return leafletMap;
+  }
+
+  function drawFallbackGpsCanvas(canvas, drawStandbyFn) {
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width;
+    const h = canvas.height;
+    const g = state.telemetry.gps;
+    const gValid = Boolean(g && g.valid && typeof g.latitude === 'number' && typeof g.longitude === 'number');
+    const pts = (state.gpsTrail || []).filter(p => !state.trailClearedAtMs || p.timestamp >= state.trailClearedAtMs);
+
+    if (!gValid && !state.lastValidGpsFix) {
+      drawStandbyFn(ctx);
+      return;
+    }
+
+    ctx.fillStyle = '#0a0f18';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    for (let x = 0; x < w; x += 50) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+    for (let y = 0; y < h; y += 50) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+
+    const activePt = gValid ? { latitude: g.latitude, longitude: g.longitude } : state.lastValidGpsFix;
+    const allPts = pts.length > 0 ? pts : [activePt];
+    const lats = allPts.map(p => p.latitude);
+    const lons = allPts.map(p => p.longitude);
+    const minLat = Math.min(...lats) - 0.0005;
+    const maxLat = Math.max(...lats) + 0.0005;
+    const minLon = Math.min(...lons) - 0.0005;
+    const maxLon = Math.max(...lons) + 0.0005;
+    const project = (lat, lon) => ({
+      x: 80 + ((lon - minLon) / Math.max(1e-6, maxLon - minLon)) * (w - 160),
+      y: h - 80 - ((lat - minLat) / Math.max(1e-6, maxLat - minLat)) * (h - 160)
+    });
+
+    if (allPts.length > 1) {
+      ctx.strokeStyle = '#00d4ff';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      allPts.forEach((p, idx) => {
+        const pt = project(p.latitude, p.longitude);
+        if (idx === 0) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
+      });
+      ctx.stroke();
+    }
+
+    const curr = project(activePt.latitude, activePt.longitude);
+    ctx.fillStyle = gValid ? '#00d4ff' : '#f59e0b';
+    ctx.beginPath();
+    ctx.arc(curr.x, curr.y, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 12px monospace';
+    ctx.fillText(`${activePt.latitude.toFixed(6)}, ${activePt.longitude.toFixed(6)}`, curr.x + 14, curr.y + 4);
+  }
+
+  window.skyRefreshMapView = function () {
+    const map = ensureLeafletMap();
+    if (map) {
+      map.invalidateSize();
+    }
+    window.skyUpdateGpsMap();
+  };
+
+  window.skyUpdateGpsMap = function () {
+    const g = state.telemetry.gps;
+    const gValid = Boolean(
+      (state.isConnected || state.isSimulation) &&
+      g && g.valid &&
+      typeof g.latitude === 'number' && typeof g.longitude === 'number' &&
+      !(g.latitude === 0 && g.longitude === 0)
+    );
+    const lastFix = state.lastValidGpsFix;
+    const offlineBanner = document.getElementById('map-offline-banner');
+    const offlineReason = document.getElementById('map-offline-reason');
+    const btnGoogle = document.getElementById('btn-map-open-google');
+
+    if (offlineBanner && offlineReason) {
+      if (gValid) {
+        offlineBanner.style.display = 'none';
+      } else {
+        offlineBanner.style.display = 'flex';
+        offlineReason.textContent = lastFix
+          ? `GPS SIGNAL NOT AVAILABLE — Showing last known location from ${new Date(lastFix.timestamp).toLocaleTimeString()}`
+          : 'GPS SIGNAL NOT AVAILABLE — NEO-7M requires clear sky view outdoors';
+      }
+    }
+
+    const googleTarget = gValid ? g : lastFix;
+    if (btnGoogle) {
+      if (googleTarget && typeof googleTarget.latitude === 'number' && typeof googleTarget.longitude === 'number') {
+        btnGoogle.href = `https://www.google.com/maps?q=${googleTarget.latitude},${googleTarget.longitude}`;
+        btnGoogle.classList.remove('hidden');
+      } else {
+        btnGoogle.classList.add('hidden');
+      }
+    }
+
+    const map = ensureLeafletMap();
+    if (!map) return;
+
+    const trailPoints = (state.gpsTrail || [])
+      .filter(p => !state.trailClearedAtMs || p.timestamp >= state.trailClearedAtMs)
+      .filter(p => typeof p.latitude === 'number' && typeof p.longitude === 'number' && !(p.latitude === 0 && p.longitude === 0))
+      .map(p => [p.latitude, p.longitude]);
+
+    if (gValid) {
+      const lastTrail = trailPoints[trailPoints.length - 1];
+      if (!lastTrail || Math.abs(lastTrail[0] - g.latitude) > 0.00001 || Math.abs(lastTrail[1] - g.longitude) > 0.00001) {
+        trailPoints.push([g.latitude, g.longitude]);
+      }
+    }
+    if (leafletTrailLine) {
+      leafletTrailLine.setLatLngs(trailPoints);
+    }
+
+    if (gValid) {
+      if (leafletLastFixMarker) {
+        map.removeLayer(leafletLastFixMarker);
+        leafletLastFixMarker = null;
+      }
+      const droneIcon = window.L.divIcon({
+        className: 'skyfighter-leaflet-drone-icon',
+        html: '<div style="width:28px;height:28px;border-radius:50%;background:rgba(0,212,255,0.22);border:2px solid #00d4ff;display:flex;align-items:center;justify-content:center;color:#00d4ff;font-size:14px;box-shadow:0 0 12px rgba(0,212,255,0.75);">▲</div>',
+        iconSize: [28, 28],
+        iconAnchor: [14, 14]
+      });
+      if (!leafletDroneMarker) {
+        leafletDroneMarker = window.L.marker([g.latitude, g.longitude], { icon: droneIcon }).addTo(map);
+      } else {
+        leafletDroneMarker.setLatLng([g.latitude, g.longitude]);
+      }
+      leafletDroneMarker.bindPopup(
+        `<strong>SKYFIGHTER Drone</strong><br>${g.latitude.toFixed(6)}, ${g.longitude.toFixed(6)}<br>Sats: ${g.satellites || 0}`
+      );
+      if (!mapAutoCenteredOnce) {
+        mapAutoCenteredOnce = true;
+        map.setView([g.latitude, g.longitude], 17);
+      } else {
+        map.panTo([g.latitude, g.longitude], { animate: true, duration: 0.4 });
+      }
+    } else {
+      if (leafletDroneMarker) {
+        map.removeLayer(leafletDroneMarker);
+        leafletDroneMarker = null;
+      }
+      if (lastFix && typeof lastFix.latitude === 'number' && typeof lastFix.longitude === 'number') {
+        const lastIcon = window.L.divIcon({
+          className: 'skyfighter-leaflet-drone-icon',
+          html: '<div style="width:22px;height:22px;border-radius:50%;background:rgba(245,158,11,0.25);border:2px dashed #f59e0b;display:flex;align-items:center;justify-content:center;color:#f59e0b;font-size:12px;">◉</div>',
+          iconSize: [22, 22],
+          iconAnchor: [11, 11]
+        });
+        if (!leafletLastFixMarker) {
+          leafletLastFixMarker = window.L.marker([lastFix.latitude, lastFix.longitude], { icon: lastIcon }).addTo(map);
+        } else {
+          leafletLastFixMarker.setLatLng([lastFix.latitude, lastFix.longitude]);
+        }
+        leafletLastFixMarker.bindPopup(
+          `<strong>Last Known Location</strong><br>${lastFix.latitude.toFixed(6)}, ${lastFix.longitude.toFixed(6)}<br>${new Date(lastFix.timestamp).toLocaleTimeString()}`
+        );
+      }
+    }
+  };
+
+  if (btnCenterDrone) {
+    btnCenterDrone.addEventListener('click', () => {
+      const g = state.telemetry.gps;
+      const target = (g && g.valid && g.latitude !== null) ? g : state.lastValidGpsFix;
+      const map = ensureLeafletMap();
+      if (map && target && typeof target.latitude === 'number' && typeof target.longitude === 'number') {
+        map.setView([target.latitude, target.longitude], Math.max(map.getZoom(), 17), { animate: true });
+        logEvent('SYSTEM', `Map centered on ${target.latitude.toFixed(6)}, ${target.longitude.toFixed(6)}`);
+      } else {
+        logEvent('SYSTEM', 'Cannot center map: no valid NEO-7M GPS fix received yet.');
+      }
+    });
+  }
+
+  if (btnClearPins) {
+    btnClearPins.addEventListener('click', () => {
+      state.trailClearedAtMs = Date.now();
+      state.gpsTrail = [];
+      if (leafletTrailLine) leafletTrailLine.setLatLngs([]);
+      logEvent('SYSTEM', 'Cleared map GPS breadcrumb trail.');
+    });
+  }
 
   // Wire scenario, camera and AI controls
   const selScenario = document.getElementById('select-cam-scenario');
@@ -2116,24 +2556,91 @@ function initSimulatedCanvases() {
       .catch(() => {});
   }
 
-  function startVisionStream() {
+  function getLocalGatewayUrl() {
+    if ((window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && window.location.port === '4000') {
+      return window.location.origin;
+    }
+    return (localStorage.getItem('fireguardian_backend_url') || 'http://localhost:4000').replace(/\/+$/, '');
+  }
+
+  function setCamBadges(label, bg, color = '#000', statusText = '') {
+    ['cam-connection-badge', 'cam-connection-badge-ai'].forEach(id => {
+      const b = document.getElementById(id);
+      if (b) {
+        b.textContent = label;
+        b.style.background = bg;
+        b.style.color = color;
+      }
+    });
+    if (statusText) {
+      ['cam-status-text', 'cam-status-text-ai'].forEach(id => {
+        const b = document.getElementById(id);
+        if (b) b.textContent = statusText;
+      });
+    }
+    const hdrCam = document.getElementById('cam-header-label');
+    if (hdrCam) hdrCam.textContent = label === 'ONLINE' ? 'CAM: LIVE' : `CAM: ${label}`;
+  }
+
+  function normalizeDirectCamUrl(urlStr) {
+    try {
+      const u = new URL(urlStr);
+      if (u.pathname === '/' || u.pathname === '') u.pathname = '/stream';
+      return u.toString();
+    } catch {
+      return urlStr;
+    }
+  }
+
+  function startVisionStream(overrideUrl = null, overrideSource = null) {
     isStreamRunning = true;
-    const streamUrl = `${visionBackendUrl}/api/camera/stream?annotated=${isOverlayAnnotated}&t=${Date.now()}`;
-    
+    const gwUrl = getLocalGatewayUrl();
+    const activeSrc = overrideSource || (selCamSourceAi && selCamSourceAi.value) || (selCamSource && selCamSource.value) || 'esp32_relay';
+    const rawCamUrl = (overrideUrl || (inputEsp32UrlAi && inputEsp32UrlAi.value) || (inputEsp32Url && inputEsp32Url.value) || state.cameraStreamUrl || 'http://192.168.4.1').trim();
+    state.cameraStreamUrl = rawCamUrl;
+
+    // Warn on HTTPS public deployment when trying plain HTTP local camera directly
+    if (window.location.protocol === 'https:' && activeSrc === 'esp32_cam' && rawCamUrl.startsWith('http://')) {
+      const errEl = document.getElementById('cam-fallback-err-ai');
+      if (errEl) {
+        errEl.innerHTML = '⚠️ Browser blocks direct <code>http://192.168.4.1/stream</code> on HTTPS pages (mixed content). Open <strong>http://localhost:4000/</strong> or switch Stream Source to <strong>Local Gateway Relay</strong>.';
+      }
+    }
+
+    let streamUrl;
+    if (activeSrc === 'fastapi_proxy') {
+      streamUrl = `${visionBackendUrl}/api/camera/stream?annotated=${isOverlayAnnotated}&t=${Date.now()}`;
+    } else if (activeSrc === 'esp32_cam') {
+      const directUrl = normalizeDirectCamUrl(rawCamUrl);
+      const sep = directUrl.includes('?') ? '&' : '?';
+      streamUrl = `${directUrl}${sep}t=${Date.now()}`;
+    } else {
+      streamUrl = `${gwUrl}/api/video/live?url=${encodeURIComponent(rawCamUrl)}&t=${Date.now()}`;
+    }
+
+    setCamBadges('CONNECTING...', '#f59e0b', '#000', `Connecting to ${activeSrc === 'esp32_cam' ? rawCamUrl : gwUrl}...`);
+
     const thermalRgbImg = document.getElementById('thermal-rgb-img');
     [streamImg, streamImgAi, thermalRgbImg].forEach(img => {
       if (img) {
-        img.src = streamUrl;
-        img.style.display = 'block';
+        img.onload = () => {
+          img.style.display = 'block';
+          if (offlineBox) offlineBox.style.display = 'none';
+          if (offlineBoxAi) offlineBoxAi.style.display = 'none';
+          setCamBadges('ONLINE', '#22c55e', '#000', 'Live MJPEG camera stream verified');
+        };
         img.onerror = () => {
           img.style.display = 'none';
           if (offlineBox) offlineBox.style.display = 'flex';
           if (offlineBoxAi) offlineBoxAi.style.display = 'flex';
+          const errEl = document.getElementById('cam-fallback-err-ai');
+          if (errEl) {
+            errEl.innerHTML = `Camera stream unreachable at <code>${rawCamUrl}</code>. Verify Wi-Fi is connected to <strong>FIRE-GUARDIAN-CAM</strong>.`;
+          }
+          setCamBadges('OFFLINE', '#ef4444', '#fff', 'Camera unreachable — check FIRE-GUARDIAN-CAM Wi-Fi');
         };
-        img.onload = () => {
-          if (offlineBox) offlineBox.style.display = 'none';
-          if (offlineBoxAi) offlineBoxAi.style.display = 'none';
-        };
+        img.src = streamUrl;
+        img.style.display = 'block';
       }
     });
 
@@ -2148,39 +2655,46 @@ function initSimulatedCanvases() {
       }
     });
 
-    connectVisionWebSocket();
-
-    // Heartbeat fallback polling (in case WebSocket is blocked by proxy)
     if (visionPollTimer) clearInterval(visionPollTimer);
-    visionPollTimer = setInterval(() => {
-      fetch(`${visionBackendUrl}/api/camera/status`)
-        .then(r => r.json())
-        .then(camStatus => {
-          fetch(`${visionBackendUrl}/api/detections/latest`)
-            .then(r => r.json())
-            .then(detLatest => {
-              updateVisionUI({
-                camera: camStatus,
-                detections: detLatest.active_detections,
-                counts: detLatest.counts,
-                persistence: detLatest.persistence,
-                persistence_threshold: detLatest.persistence_threshold,
-                fire_alert_active: detLatest.fire_alert_active,
-                cumulative: detLatest.cumulative_statistics
-              });
-            }).catch(() => {});
-        }).catch(() => {
-          ['cam-connection-badge', 'cam-connection-badge-ai'].forEach(id => {
-            const b = document.getElementById(id);
-            if (b) {
-              b.textContent = 'OFFLINE';
-              b.style.background = '#ef4444';
-            }
-          });
-        });
-    }, 1200);
 
-    logEvent('SYSTEM', `Drone Vision live stream connected to ${visionBackendUrl}/api/camera/stream`);
+    if (activeSrc === 'fastapi_proxy') {
+      connectVisionWebSocket();
+      visionPollTimer = setInterval(() => {
+        fetch(`${visionBackendUrl}/api/camera/status`)
+          .then(r => r.json())
+          .then(camStatus => {
+            fetch(`${visionBackendUrl}/api/detections/latest`)
+              .then(r => r.json())
+              .then(detLatest => {
+                updateVisionUI({
+                  camera: camStatus,
+                  detections: detLatest.active_detections,
+                  counts: detLatest.counts,
+                  persistence: detLatest.persistence,
+                  persistence_threshold: detLatest.persistence_threshold,
+                  fire_alert_active: detLatest.fire_alert_active,
+                  cumulative: detLatest.cumulative_statistics
+                });
+              }).catch(() => {});
+          }).catch(() => {
+            setCamBadges('OFFLINE', '#ef4444', '#fff', 'AI Vision service (:8000) offline');
+          });
+      }, 1500);
+    } else {
+      visionPollTimer = setInterval(() => {
+        fetch(`${gwUrl}/api/camera/status`)
+          .then(r => r.json())
+          .then(res => {
+            const cam = res?.camera;
+            if (cam && cam.online) {
+              setCamBadges('ONLINE', '#22c55e', '#000', `Streaming ${cam.fps ? cam.fps + ' FPS ' : ''}(${cam.resolution || '640x480'})`);
+            }
+          })
+          .catch(() => {});
+      }, 2500);
+    }
+
+    logEvent('SYSTEM', `Camera stream started (${activeSrc}: ${rawCamUrl})`);
   }
 
   function stopVisionStream() {
@@ -2188,18 +2702,21 @@ function initSimulatedCanvases() {
     const thermalRgbImg = document.getElementById('thermal-rgb-img');
     [streamImg, streamImgAi, thermalRgbImg].forEach(img => {
       if (img) {
+        img.onload = null;
+        img.onerror = null;
         img.src = '';
         img.style.display = 'none';
       }
     });
 
     if (canvasRgb) canvasRgb.style.display = 'block';
-    if (offlineBox) offlineBox.style.display = 'none';
-    if (offlineBoxAi) offlineBoxAi.style.display = 'none';
+    if (offlineBox) offlineBox.style.display = 'flex';
+    if (offlineBoxAi) offlineBoxAi.style.display = 'flex';
+    setCamBadges('STANDBY', '#64748b', '#fff', 'Stream stopped by operator');
 
     [btnToggleCamera, btnToggleCameraAi].forEach(btn => {
       if (btn) {
-        btn.textContent = '▶ Start Live Camera';
+        btn.textContent = '▶ START STREAM';
         btn.style.background = '#2563eb';
       }
     });
@@ -2213,7 +2730,7 @@ function initSimulatedCanvases() {
       visionPollTimer = null;
     }
 
-    logEvent('SYSTEM', 'Drone Vision stream paused. Synthetic HUD standby active.');
+    logEvent('SYSTEM', 'Live camera stream stopped.');
   }
 
   [btnToggleCamera, btnToggleCameraAi].forEach(btn => {
@@ -2282,19 +2799,11 @@ function initSimulatedCanvases() {
         const src = e.target.value;
         if (selCamSource) selCamSource.value = src;
         if (selCamSourceAi) selCamSourceAi.value = src;
-        if (esp32Group) esp32Group.style.display = (src === 'esp32_cam') ? 'flex' : 'none';
-        if (esp32GroupAi) esp32GroupAi.style.display = (src === 'esp32_cam') ? 'flex' : 'none';
-        
-        const urlVal = (inputEsp32Url && inputEsp32Url.value) || (inputEsp32UrlAi && inputEsp32UrlAi.value) || null;
-        fetch(`${visionBackendUrl}/api/camera/config`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ source: src, url: urlVal })
-        }).then(r => r.json())
-          .then(() => {
-            logEvent('SYSTEM', `Vision source switched to: ${src.toUpperCase()}`);
-            if (isStreamRunning) startVisionStream();
-          }).catch(err => console.warn('Config update failed:', err));
+        const showUrl = (src === 'esp32_cam' || src === 'esp32_relay');
+        if (esp32Group) esp32Group.style.display = showUrl ? 'flex' : 'none';
+        if (esp32GroupAi) esp32GroupAi.style.display = showUrl ? 'flex' : 'none';
+        logEvent('SYSTEM', `Camera source switched to: ${src.toUpperCase()}`);
+        if (isStreamRunning) startVisionStream(null, src);
       });
     }
   });
@@ -2302,16 +2811,16 @@ function initSimulatedCanvases() {
   [btnApplyEsp32Url, btnApplyEsp32UrlAi].forEach(btn => {
     if (btn) {
       btn.addEventListener('click', () => {
-        const url = ((inputEsp32Url && inputEsp32Url.value) || (inputEsp32UrlAi && inputEsp32UrlAi.value) || '').trim();
-        fetch(`${visionBackendUrl}/api/camera/config`, {
+        const url = ((inputEsp32Url && inputEsp32Url.value) || (inputEsp32UrlAi && inputEsp32UrlAi.value) || 'http://192.168.4.1/stream').trim();
+        state.cameraStreamUrl = url;
+        const gwUrl = getLocalGatewayUrl();
+        fetch(`${gwUrl}/api/camera/source`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ source: 'esp32_cam', url: url })
-        }).then(r => r.json())
-          .then(() => {
-            logEvent('SYSTEM', `ESP32-CAM stream URL configured: ${url}`);
-            if (isStreamRunning) startVisionStream();
-          }).catch(() => alert('Could not reach backend to set ESP32-CAM URL.'));
+          body: JSON.stringify({ url })
+        }).catch(() => {});
+        logEvent('SYSTEM', `ESP32-CAM stream URL updated: ${url}`);
+        startVisionStream(url);
       });
     }
   });
@@ -2323,27 +2832,16 @@ function initSimulatedCanvases() {
   const btnRetry8000 = document.getElementById('btn-retry-stream-8000');
   if (btnRetry8000) {
     btnRetry8000.addEventListener('click', () => {
-      const stream = document.getElementById('drone-live-stream-img-ai');
-      const fallback = document.getElementById('cam-fallback-box-ai');
-      if (stream) {
-        stream.src = `${visionBackendUrl}/api/camera/stream?annotated=true&t=${Date.now()}`;
-        stream.style.display = 'block';
-      }
-      if (fallback) fallback.style.display = 'none';
-      startVisionStream();
+      if (selCamSourceAi) selCamSourceAi.value = 'fastapi_proxy';
+      startVisionStream(null, 'fastapi_proxy');
     });
   }
 
-  const btnRetry5050 = document.getElementById('btn-retry-stream-5050');
-  if (btnRetry5050) {
-    btnRetry5050.addEventListener('click', () => {
-      const stream = document.getElementById('drone-live-stream-img-ai');
-      const fallback = document.getElementById('cam-fallback-box-ai');
-      if (stream) {
-        stream.src = `http://localhost:5050/video_feed?${Date.now()}`;
-        stream.style.display = 'block';
-      }
-      if (fallback) fallback.style.display = 'none';
+  const btnRetryRelay = document.getElementById('btn-retry-stream-relay');
+  if (btnRetryRelay) {
+    btnRetryRelay.addEventListener('click', () => {
+      if (selCamSourceAi) selCamSourceAi.value = 'esp32_relay';
+      startVisionStream(null, 'esp32_relay');
     });
   }
 
@@ -2574,8 +3072,20 @@ function initSimulatedCanvases() {
   const btnAckAll = document.getElementById('btn-ack-all-alerts');
   if (btnAckAll) {
     btnAckAll.addEventListener('click', () => {
+      const ids = (state.activeAlerts || []).map(a => a.id);
+      const gwUrl = getLocalGatewayUrl();
+      ids.forEach(id => {
+        const inc = state.incidents.find(i => i.id === id);
+        if (inc) inc.status = 'acknowledged';
+        fetch(`${gwUrl}/api/events/${encodeURIComponent(id)}/acknowledge`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ operator: 'OPERATOR' })
+        }).catch(() => {});
+      });
       state.activeAlerts = [];
       syncAlertCenter();
+      renderIncidentsTable();
       updateAlertCounter();
       logEvent('ALERT', 'All active alerts acknowledged.');
     });
@@ -2625,71 +3135,28 @@ function initSimulatedCanvases() {
     btnRetryDirect.addEventListener('click', () => {
       const inputUrl = document.getElementById('input-esp32-url-ai');
       const url = (inputUrl && inputUrl.value) ? inputUrl.value.trim() : 'http://192.168.4.1/stream';
-      state.cameraStreamUrl = url;
-      startVisionStream(url);
+      if (selCamSourceAi) selCamSourceAi.value = 'esp32_cam';
+      startVisionStream(url, 'esp32_cam');
     });
   }
 
-  const btnApplyUrl = document.getElementById('btn-apply-esp32-url-ai');
-  if (btnApplyUrl) {
-    btnApplyUrl.addEventListener('click', () => {
-      const inputUrl = document.getElementById('input-esp32-url-ai');
-      if (inputUrl && inputUrl.value) {
-        state.cameraStreamUrl = inputUrl.value.trim();
-        startVisionStream(state.cameraStreamUrl);
-        logEvent('SYSTEM', `Camera stream URL applied: ${state.cameraStreamUrl}`);
-      }
-    });
-  }
-
-  // Auto-connect to local vision service if available on page load (skipped on HTTPS if backend is unencrypted HTTP)
-  setTimeout(() => {
-    if (window.location.protocol === 'https:' && visionBackendUrl.startsWith('http://')) {
-      console.log('[DroneVision] HTTPS cloud deployment: skipping background HTTP localhost probe to protect SSL context.');
-      return;
-    }
-    fetch(`${visionBackendUrl}/api/camera/status`)
-      .then(res => res.json())
-      .then(() => {
-        console.log('[DroneVision] Local vision service detected. Starting stream...');
-        startVisionStream();
-      })
-      .catch(() => {
-        console.log('[DroneVision] Vision service offline. Standby mode active.');
-      });
-  }, 1000);
-
-  // Auto-engage live stream whenever Video Gateway (:4050) detects ESP32-CAM on FIRE-GUARDIAN-CAM Wi-Fi
-  if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.protocol === 'http:') {
+  // Probe Local Gateway (:4000) camera status to auto-connect ESP32-CAM when available
+  if (window.location.protocol === 'http:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
     const checkCameraLive = () => {
-      fetch('http://localhost:4050/api/camera/status')
+      if (isStreamRunning) return;
+      const gwUrl = getLocalGatewayUrl();
+      fetch(`${gwUrl}/api/camera/status`)
         .then(r => r.json())
         .then(data => {
           if (data && data.camera && data.camera.online && !isStreamRunning) {
-            console.log('[AutoStream] Video Gateway (:4050) detected ESP32-CAM online. Engaging stream automatically...');
-            const streamImg = document.getElementById('drone-live-stream-img-ai');
-            const fallback = document.getElementById('cam-fallback-box-ai');
-            const thermalRgb = document.getElementById('thermal-rgb-img');
-            const thermalFb = document.getElementById('thermal-rgb-fallback');
-            const streamSrc = `http://localhost:4050/api/video/stream?t=${Date.now()}`;
-
-            if (streamImg) {
-              streamImg.src = streamSrc;
-              streamImg.style.display = 'block';
-            }
-            if (thermalRgb) {
-              thermalRgb.src = streamSrc;
-              thermalRgb.style.display = 'block';
-            }
-            if (fallback) fallback.style.display = 'none';
-            if (thermalFb) thermalFb.style.display = 'none';
-            isStreamRunning = true;
+            console.log('[AutoStream] Local gateway detected ESP32-CAM online. Starting relay stream...');
+            startVisionStream(null, 'esp32_relay');
           }
         })
         .catch(() => {});
     };
 
-    setInterval(checkCameraLive, 2500);
+    setInterval(checkCameraLive, 3500);
     setTimeout(checkCameraLive, 1200);
   }
 }
@@ -3543,9 +4010,6 @@ function updateDeviceTopologyUI(devices) {
   const centralBadge = document.getElementById('central-conn-badge');
   const centralText = document.getElementById('central-conn-text');
 
-  let onlineCount = 0;
-  const totalTracked = 5;
-
   const updateCard = (el, cardId, isOnline) => {
     if (!el) return;
     el.textContent = isOnline ? 'ONLINE' : 'OFFLINE';
@@ -3554,71 +4018,115 @@ function updateDeviceTopologyUI(devices) {
     if (card) {
       card.style.borderColor = isOnline ? '#22c55e' : 'var(--border-subtle)';
     }
-    if (isOnline) onlineCount++;
   };
 
-  updateCard(devStatusBackend, 'dev-card-backend', devices.backend?.state === 'ONLINE');
-  updateCard(devStatusDevkit, 'dev-card-devkit', devices.esp32_devkit?.state === 'ONLINE');
-  updateCard(devStatusS3, 'dev-card-s3', devices.esp32_s3?.state === 'ONLINE');
-  updateCard(devStatusCam, 'dev-card-cam', devices.esp32_cam?.state === 'ONLINE');
-  updateCard(devStatusGateway, 'dev-card-gateway', devices.video_gateway?.state === 'ONLINE');
+  const backendOnline = devices.backend?.state === 'ONLINE';
+  const devkitOnline = devices.esp32_devkit?.state === 'ONLINE';
+  const s3Online = devices.esp32_s3?.state === 'ONLINE';
+  const camOnline = devices.esp32_cam?.state === 'ONLINE';
+  const gwOnline = devices.video_gateway?.state === 'ONLINE';
 
-  // Central Connection State:
-  // CONNECTED = all hardware online
-  // PARTIALLY CONNECTED = at least 1 online
-  // DISCONNECTED = 0 online
+  state.devkitOnline = devkitOnline;
+  state.cameraOnline = camOnline;
+
+  updateCard(devStatusBackend, 'dev-card-backend', backendOnline);
+  updateCard(devStatusDevkit, 'dev-card-devkit', devkitOnline);
+  updateCard(devStatusS3, 'dev-card-s3', s3Online);
+  updateCard(devStatusCam, 'dev-card-cam', camOnline);
+  updateCard(devStatusGateway, 'dev-card-gateway', gwOnline);
+
+  // Real drone hardware link count (DevKit + CAM) — exclude localhost backend from drone status
+  const hwOnlineCount = (devkitOnline ? 1 : 0) + (camOnline ? 1 : 0);
   if (centralBadge && centralText) {
-    if (onlineCount === totalTracked) {
+    if (hwOnlineCount === 2) {
       centralBadge.className = 'status-pill status-connected';
-      centralText.textContent = 'CONNECTED (ALL)';
-    } else if (onlineCount > 0) {
+      centralText.textContent = 'DRONE ONLINE (ESP32 + CAM)';
+    } else if (hwOnlineCount === 1) {
       centralBadge.className = 'status-pill status-waiting';
-      centralText.textContent = `PARTIALLY CONNECTED (${onlineCount}/${totalTracked})`;
+      centralText.textContent = devkitOnline ? 'ESP32 ONLINE (CAM OFFLINE)' : 'CAM ONLINE (ESP32 OFFLINE)';
     } else {
       centralBadge.className = 'status-pill status-disconnected';
-      centralText.textContent = 'DISCONNECTED';
-    }
-  }
-
-  // Synchronize header conn-pill if connected via backend
-  const connPill = document.getElementById('conn-pill');
-  const connLabel = document.getElementById('conn-label');
-  if (connPill && connLabel && !state.isSimulation) {
-    if (onlineCount === totalTracked) {
-      connPill.className = 'status-pill status-connected';
-      connLabel.textContent = 'ALL BOARDS ONLINE';
-    } else if (onlineCount > 0) {
-      connPill.className = 'status-pill status-waiting';
-      connLabel.textContent = `PARTIAL LINK (${onlineCount}/${totalTracked})`;
-    } else if (!state.isConnected) {
-      connPill.className = 'status-pill status-disconnected';
-      connLabel.textContent = 'DRONE OFFLINE';
+      centralText.textContent = backendOnline ? 'HARDWARE OFFLINE (GATEWAY READY)' : 'DISCONNECTED';
     }
   }
 }
 
-function applyBackendTelemetry(env, flight) {
-  if (env) {
+function applyBackendTelemetry(telemPayload) {
+  const env = telemPayload?.environment || null;
+  const flight = telemPayload?.flight || null;
+  const online = telemPayload?.online || null;
+  const now = Date.now();
+
+  if (telemPayload?.lastValidFix) {
+    state.lastValidGpsFix = telemPayload.lastValidFix;
+  }
+  if (Array.isArray(telemPayload?.gpsTrail)) {
+    state.gpsTrail = telemPayload.gpsTrail;
+  }
+
+  const envFresh = Boolean(env && typeof env.timestamp === 'number' && (now - env.timestamp) <= 5000);
+  const devkitOnline = Boolean(online ? (online.devkit && envFresh) : envFresh);
+
+  if (env && devkitOnline) {
+    if (!state.wasDevkitOnline) {
+      logEvent('SYSTEM', `ESP32 DevKit telemetry connected (${env.ipAddress || '192.168.4.2'}).`);
+    }
+    state.wasDevkitOnline = true;
     state.isConnected = true;
+    state.lastTelemetryTimestamp = env.timestamp;
+    state.telemetryAgeMs = Math.max(0, now - env.timestamp);
+
     state.telemetry.sensors.mq2_adc = env.smokeAdc;
-    state.telemetry.sensors.flame_detected = env.flameDetected;
-    state.telemetry.sensors.buzzer_active = env.buzzerActive;
+    state.telemetry.sensors.smoke_detected = Boolean(env.smokeDetected);
+    state.telemetry.sensors.flame_detected = Boolean(env.flameDetected);
+    state.telemetry.sensors.buzzer_active = Boolean(env.buzzerActive);
+    state.telemetry.sensors.mq2_warming_up = Boolean(env.mq2WarmingUp);
+    state.telemetry.sensors.smoke_threshold = env.smokeThreshold ?? null;
+    state.telemetry.sensors.wifi_mode = env.wifiMode ?? null;
+    state.telemetry.sensors.ip_address = env.ipAddress ?? null;
     state.telemetry.sensors.esp32_connected = true;
     state.telemetry.sensors.last_update_ts = env.timestamp;
+    state.rssi_dbm = typeof env.rssi === 'number' ? env.rssi : null;
 
-    if (env.gpsFixed && env.latitude !== null && env.longitude !== null) {
+    if (
+      env.gpsFixed &&
+      typeof env.latitude === 'number' &&
+      typeof env.longitude === 'number' &&
+      !(env.latitude === 0 && env.longitude === 0)
+    ) {
       state.telemetry.gps.valid = true;
       state.telemetry.gps.latitude = env.latitude;
       state.telemetry.gps.longitude = env.longitude;
-      state.telemetry.gps.satellites = env.satellites || 0;
-      state.telemetry.gps.altitude_m = env.altitudeM || null;
+      state.telemetry.gps.satellites = env.satellites ?? 0;
+      state.telemetry.gps.hdop = env.hdop ?? null;
+      state.telemetry.gps.altitude_m = env.altitudeM ?? null;
+      state.telemetry.gps.speed_kmh = env.speedKmh ?? null;
+      state.telemetry.gps.age_ms = env.gpsAgeMs ?? null;
+      state.telemetry.gps.receiving = Boolean(env.gpsReceiving);
     } else {
       state.telemetry.gps.valid = false;
-      state.telemetry.gps.satellites = env.satellites || 0;
+      state.telemetry.gps.latitude = null;
+      state.telemetry.gps.longitude = null;
+      state.telemetry.gps.satellites = env.satellites ?? 0;
+      state.telemetry.gps.hdop = env.hdop ?? null;
+      state.telemetry.gps.altitude_m = null;
+      state.telemetry.gps.speed_kmh = null;
+      state.telemetry.gps.receiving = Boolean(env.gpsReceiving);
     }
+  } else if (!state.isSimulation) {
+    if (state.wasDevkitOnline) {
+      logEvent('ALERT', 'ESP32 DevKit went OFFLINE (telemetry timeout).');
+    }
+    state.wasDevkitOnline = false;
+    state.isConnected = false;
+    state.telemetry.sensors.esp32_connected = false;
+    state.telemetry.gps.valid = false;
+    state.telemetry.gps.latitude = null;
+    state.telemetry.gps.longitude = null;
   }
 
-  if (flight) {
+  if (flight && (!online || online.flightController)) {
+    state.telemetry.flight.connected = true;
     state.telemetry.flight.armed = flight.armed;
     state.telemetry.flight.mode = flight.flightMode;
     state.isArmed = flight.armed;
@@ -3630,13 +4138,18 @@ function applyBackendTelemetry(env, flight) {
     if (flight.verticalSpeedMps !== null) state.verticalSpeed_ms = flight.verticalSpeedMps;
     if (flight.groundSpeedMps !== null) state.groundSpeed_kmh = flight.groundSpeedMps * 3.6;
     if (flight.batteryVoltageV !== null) state.battery.voltage_v = flight.batteryVoltageV;
+  } else {
+    state.telemetry.flight.connected = false;
   }
 
   renderTelemetryUI();
 }
 
 function initBackendServiceLink() {
-  let backendUrl = localStorage.getItem('fireguardian_backend_url') || 'http://localhost:4000';
+  const sameOrigin4000 = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && window.location.port === '4000';
+  let backendUrl = sameOrigin4000
+    ? window.location.origin
+    : (localStorage.getItem('fireguardian_backend_url') || 'http://localhost:4000').replace(/\/+$/, '');
   const inputUrl = document.getElementById('input-backend-service-url');
   const btnSave = document.getElementById('btn-save-backend-url');
   if (inputUrl) inputUrl.value = backendUrl;
@@ -3650,52 +4163,148 @@ function initBackendServiceLink() {
     });
   }
 
+  async function tryDirectDevkitFallback(signal) {
+    if (window.location.protocol === 'https:') return false;
+    const candidates = ['http://192.168.4.2/telemetry', 'http://192.168.4.2/data'];
+    for (const url of candidates) {
+      try {
+        const res = await fetch(url, { signal });
+        if (!res.ok) continue;
+        const d = await res.json();
+        const smokeAdc = d?.smoke?.rawAdc ?? d?.smokeValue ?? d?.smoke_adc;
+        if (typeof smokeAdc !== 'number') continue;
+        const gValid = Boolean(d?.gps?.valid ?? d?.gpsValid);
+        const lat = gValid ? (d?.gps?.latitude ?? d?.latitude ?? null) : null;
+        const lon = gValid ? (d?.gps?.longitude ?? d?.longitude ?? null) : null;
+        applyBackendTelemetry({
+          online: { devkit: true },
+          environment: {
+            smokeAdc,
+            smokeDetected: Boolean(d?.smoke?.detected ?? d?.smoke_detected ?? d?.smoke),
+            flameDetected: Boolean(d?.flame?.detected ?? d?.flame_detected ?? d?.flame),
+            buzzerActive: Boolean(d?.buzzer?.active ?? d?.buzzer),
+            mq2WarmingUp: Boolean(d?.smoke?.warmingUp ?? d?.mq2WarmingUp),
+            smokeThreshold: d?.smoke?.threshold ?? d?.smokeThreshold,
+            gpsFixed: gValid && lat !== null && lon !== null && !(lat === 0 && lon === 0),
+            latitude: lat,
+            longitude: lon,
+            satellites: d?.gps?.satellites ?? d?.satellites ?? 0,
+            hdop: d?.gps?.hdop ?? d?.hdop ?? null,
+            altitudeM: d?.gps?.altitudeMeters ?? d?.altitudeMeters ?? null,
+            speedKmh: d?.gps?.speedKmh ?? d?.speedKmh ?? null,
+            gpsReceiving: Boolean(d?.gps?.receiving ?? d?.gpsReceiving),
+            wifiMode: d?.wifiMode ?? 'STA',
+            ipAddress: d?.ip ?? '192.168.4.2',
+            rssi: d?.rssi ?? null,
+            timestamp: Date.now()
+          }
+        });
+        return true;
+      } catch (_) {}
+    }
+    return false;
+  }
+
+  let polling = false;
   async function pollBackend() {
-    // Skip unencrypted HTTP calls when running on public HTTPS (unless user specifically configured localhost proxy)
-    if (window.location.protocol === 'https:' && backendUrl.startsWith('http://') && !backendUrl.includes('localhost')) {
+    if (polling) return;
+    // Skip unencrypted non-localhost HTTP calls on public HTTPS
+    if (window.location.protocol === 'https:' && backendUrl.startsWith('http://') && !backendUrl.includes('localhost') && !backendUrl.includes('127.0.0.1')) {
       return;
     }
 
+    polling = true;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 1400);
+
     try {
       const [devRes, telemRes, evtRes] = await Promise.all([
-        fetch(`${backendUrl}/api/devices/status`).then(r => r.json()).catch(() => null),
-        fetch(`${backendUrl}/api/telemetry/latest`).then(r => r.json()).catch(() => null),
-        fetch(`${backendUrl}/api/events?limit=20`).then(r => r.json()).catch(() => null)
+        fetch(`${backendUrl}/api/devices/status`, { signal: ctrl.signal }).then(r => r.ok ? r.json() : null).catch(() => null),
+        fetch(`${backendUrl}/api/telemetry/latest`, { signal: ctrl.signal }).then(r => r.ok ? r.json() : null).catch(() => null),
+        fetch(`${backendUrl}/api/events?limit=25`, { signal: ctrl.signal }).then(r => r.ok ? r.json() : null).catch(() => null)
       ]);
+
+      if (!devRes && !telemRes) {
+        const directOk = await tryDirectDevkitFallback(ctrl.signal);
+        if (!directOk && !state.isSimulation) {
+          applyBackendTelemetry(null);
+        }
+        return;
+      }
 
       if (devRes && devRes.devices) {
         updateDeviceTopologyUI(devRes.devices);
       }
 
-      if (telemRes && (telemRes.environment || telemRes.flight)) {
-        applyBackendTelemetry(telemRes.environment, telemRes.flight);
+      if (telemRes) {
+        applyBackendTelemetry(telemRes);
       }
 
-      if (evtRes && evtRes.events && Array.isArray(evtRes.events)) {
+      if (evtRes && Array.isArray(evtRes.events)) {
+        // Mirror active unacknowledged hardware/system alerts and audit history cleanly without duplicates
+        const activeFromServer = [];
         evtRes.events.forEach(evt => {
+          const hasCoords = typeof evt.latitude === 'number' && typeof evt.longitude === 'number' && !(evt.latitude === 0 && evt.longitude === 0);
+          const coordsLabel = hasCoords ? `${evt.latitude.toFixed(6)}, ${evt.longitude.toFixed(6)}` : 'GPS SIGNAL NOT AVAILABLE';
+          const sourceLabel = evt.source === 'esp32_devkit' ? 'ESP32 Hardware' : (evt.source === 'AI_MODEL' ? 'AI Vision' : 'System');
+          const sensorDetail = evt.metadata?.smokeAdc !== undefined
+            ? `GPIO 34 ADC: ${evt.metadata.smokeAdc}`
+            : (evt.metadata?.flameDetected ? 'GPIO 27: LOW (0V)' : evt.type);
+
           if (!state.incidents.some(i => i.id === evt.id)) {
             state.incidents.unshift({
               id: evt.id,
+              typeKey: evt.type,
+              timestamp_ms: evt.timestamp,
+              timeStr: new Date(evt.timestamp).toLocaleTimeString(),
+              severity: evt.severity || 'HIGH',
+              source: sourceLabel,
+              type: evt.type.replace(/_/g, ' '),
+              sensor_detail: sensorDetail,
+              coords: coordsLabel,
+              lat: hasCoords ? evt.latitude : null,
+              lon: hasCoords ? evt.longitude : null,
+              status: evt.acknowledged ? 'acknowledged' : 'active'
+            });
+            if (state.incidents.length > 50) state.incidents.pop();
+          }
+
+          if (!evt.acknowledged) {
+            activeFromServer.push({
+              id: evt.id,
               type: evt.type,
-              level: evt.severity.toLowerCase(),
-              time: new Date(evt.timestamp).toLocaleTimeString(),
-              lat: evt.latitude || 0,
-              lon: evt.longitude || 0,
-              status: evt.acknowledged ? 'ACKNOWLEDGED' : 'ACTIVE',
-              desc: evt.message
+              timestamp_ms: evt.timestamp,
+              severity: evt.severity || 'HIGH',
+              source_type: evt.source === 'AI_MODEL' ? 'AI_VISION' : 'HARDWARE',
+              title: evt.type.replace(/_/g, ' '),
+              description: evt.message,
+              timeStr: new Date(evt.timestamp).toLocaleTimeString(),
+              coords: coordsLabel,
+              sensor_detail: sensorDetail
             });
           }
         });
+
+        if (!state.isSimulation) {
+          state.activeAlerts = activeFromServer.slice(0, 25);
+        }
         syncAlertCenter();
+        renderIncidentsTable();
+        updateAlertCounter();
       }
     } catch (e) {
-      // Offline fallback
+      if (!state.isSimulation) {
+        applyBackendTelemetry(null);
+      }
+    } finally {
+      clearTimeout(timer);
+      polling = false;
     }
   }
 
-  // 1 Hz polling loop for live telemetry
+  // 1 Hz non-overlapping polling loop for live telemetry
   setInterval(pollBackend, 1000);
-  setTimeout(pollBackend, 500);
+  setTimeout(pollBackend, 350);
 }
 
 // ========================================================

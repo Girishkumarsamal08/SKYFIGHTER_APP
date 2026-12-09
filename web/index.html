@@ -16,7 +16,9 @@
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
   <link rel="manifest" href="./manifest.webmanifest">
   
-  <!-- CSS Stylesheet -->
+  <!-- Leaflet Map (Ethernet/Online Interactive GPS) + App Stylesheet -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <link rel="stylesheet" href="./style.css">
 </head>
 <body class="theme-dark">
@@ -62,10 +64,6 @@
           <div id="gps-pill" class="status-pill status-disarmed">
             <span class="pill-icon">🛰</span>
             <span id="gps-label">GPS: OFFLINE</span>
-          </div>
-          <div id="battery-pill" class="status-pill status-battery">
-            <span class="pill-icon">⚡</span>
-            <span id="battery-label">BATTERY: --</span>
           </div>
         </div>
       </div>
@@ -163,108 +161,40 @@
             </div>
           </div>
 
-          <!-- PFD Flight Instrument Quick Ribbon -->
-          <div class="dashboard-instruments-ribbon">
-            <!-- Mini Artificial Horizon -->
-            <div class="dash-instrument-card">
-              <div class="dash-inst-title">ATTITUDE HORIZON</div>
-              <div class="dash-horizon-mini" id="dash-horizon-mini">
-                <div class="dash-horizon-sky" id="dash-horizon-sky">
-                  <div class="dash-horizon-ground"></div>
-                </div>
-                <div class="dash-reticle-mini"></div>
-              </div>
-              <div class="dash-inst-readout">
-                <span id="dash-roll-deg">R: 0.0°</span> | <span id="dash-pitch-deg">P: 0.0°</span>
-              </div>
-            </div>
-
-            <!-- Mini Heading Compass -->
-            <div class="dash-instrument-card">
-              <div class="dash-inst-title">HEADING COMPASS</div>
-              <div class="dash-compass-mini">
-                <div class="dash-compass-rose" id="dash-compass-rose">
-                  <span class="mini-card mini-n">N</span>
-                  <span class="mini-card mini-e">E</span>
-                  <span class="mini-card mini-s">S</span>
-                  <span class="mini-card mini-w">W</span>
-                  <div class="dash-compass-needle" id="dash-compass-needle"></div>
-                </div>
-              </div>
-              <div class="dash-inst-readout" id="dash-heading-text">180° S</div>
-            </div>
-
-            <!-- Altitude & Climb Rate -->
-            <div class="dash-instrument-card">
-              <div class="dash-inst-title">ALTITUDE &amp; CLIMB</div>
-              <div class="dash-alt-val" id="dash-alt-val">0.0 <span class="unit">m</span></div>
-              <div class="dash-inst-sub" id="dash-alt-sub">AGL: 0.0m | MSL: 124m</div>
-              <div class="dash-vspeed-tag" id="dash-vspeed-tag">V.SPD: +0.0 m/s</div>
-            </div>
-
-            <!-- Airspeed & Groundspeed -->
-            <div class="dash-instrument-card">
-              <div class="dash-inst-title">GROUND SPEED</div>
-              <div class="dash-speed-val" id="dash-speed-val">0.0 <span class="unit">km/h</span></div>
-              <div class="dash-inst-sub" id="dash-speed-sub">0.0 m/s | 0.0 knots</div>
-              <div class="dash-throttle-tag" id="dash-throttle-tag">THROTTLE: 0%</div>
-            </div>
-          </div>
-
-          <!-- Primary Sensor Telemetry Grid -->
+          <!-- Primary Sensor Telemetry Grid (ONLY Flame, Smoke & GPS) -->
           <div class="sensor-section-header">
-            <h3>⚡ REAL-TIME SENSOR TELEMETRY &amp; SUBSYSTEM HEALTH</h3>
-            <span class="sensor-rate-tag">REFRESH: 30 Hz</span>
+            <h3>⚡ LIVE ESP32 HARDWARE TELEMETRY (192.168.4.2)</h3>
+            <span class="sensor-rate-tag" id="overview-sensor-source-tag">FLAME &bull; SMOKE &bull; GPS</span>
           </div>
 
-          <div class="metric-grid comprehensive-sensor-grid">
-            
-            <!-- 1. Ambient Temperature -->
-            <div class="metric-card sensor-card sensor-temp">
+          <div class="metric-grid comprehensive-sensor-grid three-sensor-grid">
+
+            <!-- 1. Optical Flame Detector -->
+            <div class="metric-card sensor-card sensor-flame">
               <div class="metric-header">
                 <div class="sensor-title-col">
-                  <span class="sensor-icon">🌡️</span>
-                  <span class="metric-label">AMBIENT TEMP</span>
+                  <span class="sensor-icon">🔥</span>
+                  <span class="metric-label">FLAME SENSOR (IR)</span>
                 </div>
-                <span class="metric-pin">DHT22 / BME280</span>
+                <span class="metric-pin">GPIO 27 DO</span>
               </div>
-              <div class="metric-value" id="val-temp">-- <span class="unit">°C</span></div>
+              <div class="metric-value text-dim" id="val-flame">NOT CONNECTED</div>
               <div class="metric-bar-track">
-                <div class="metric-bar-fill fill-temp" id="bar-temp" style="width: 0%"></div>
+                <div class="metric-bar-fill fill-flame" id="bar-flame" style="width: 0%"></div>
               </div>
-              <div class="metric-sub" id="sub-temp">Sensor offline</div>
+              <div class="metric-sub" id="sub-flame">Active-LOW • Sensor offline</div>
               <div class="sensor-extra-row">
-                <span id="val-temp-f">-- °F</span>
-                <span class="badge-sensor-status badge-ok" id="status-temp">NOMINAL</span>
+                <span id="flame-spectral-tag">760-1100nm IR</span>
+                <span class="badge-sensor-status badge-warn" id="status-flame">OFFLINE</span>
               </div>
             </div>
 
-            <!-- 2. Relative Humidity -->
-            <div class="metric-card sensor-card sensor-humidity">
-              <div class="metric-header">
-                <div class="sensor-title-col">
-                  <span class="sensor-icon">💧</span>
-                  <span class="metric-label">RELATIVE HUMIDITY</span>
-                </div>
-                <span class="metric-pin">GPIO 4</span>
-              </div>
-              <div class="metric-value" id="val-humidity">-- <span class="unit">%</span></div>
-              <div class="metric-bar-track">
-                <div class="metric-bar-fill fill-humidity" id="bar-humidity" style="width: 0%"></div>
-              </div>
-              <div class="metric-sub" id="sub-humidity">Sensor offline</div>
-              <div class="sensor-extra-row">
-                <span id="sub-humidity-risk">Fuel moisture: Normal</span>
-                <span class="badge-sensor-status badge-ok" id="status-humidity">NORMAL</span>
-              </div>
-            </div>
-
-            <!-- 3. Smoke & Flammable Gas (MQ-2) -->
+            <!-- 2. Smoke & Flammable Gas (MQ-2) -->
             <div class="metric-card sensor-card sensor-smoke">
               <div class="metric-header">
                 <div class="sensor-title-col">
                   <span class="sensor-icon">💨</span>
-                  <span class="metric-label">SMOKE / GAS (MQ-2)</span>
+                  <span class="metric-label">SMOKE SENSOR (MQ-2)</span>
                 </div>
                 <span class="metric-pin">GPIO 34 ADC</span>
               </div>
@@ -272,113 +202,30 @@
               <div class="metric-bar-track">
                 <div class="metric-bar-fill fill-smoke" id="bar-smoke" style="width: 0%"></div>
               </div>
-              <div class="metric-sub" id="sub-smoke">Sensor offline</div>
+              <div class="metric-sub" id="sub-smoke">Awaiting ESP32 DevKit</div>
               <div class="sensor-extra-row">
-                <span id="val-smoke-ppm">Est: -- PPM</span>
-                <span class="badge-sensor-status badge-ok" id="status-smoke">CLEAN</span>
+                <span id="val-smoke-ppm">Raw 12-bit ADC (No PPM)</span>
+                <span class="badge-sensor-status badge-warn" id="status-smoke">OFFLINE</span>
               </div>
             </div>
 
-            <!-- 4. Optical Flame Detector -->
-            <div class="metric-card sensor-card sensor-flame">
-              <div class="metric-header">
-                <div class="sensor-title-col">
-                  <span class="sensor-icon">🔥</span>
-                  <span class="metric-label">FLAME SENSOR (IR)</span>
-                </div>
-                <span class="metric-pin">GPIO 27</span>
-              </div>
-              <div class="metric-value text-dim" id="val-flame">NOT CONNECTED</div>
-              <div class="metric-bar-track">
-                <div class="metric-bar-fill fill-flame" id="bar-flame" style="width: 0%"></div>
-              </div>
-              <div class="metric-sub" id="sub-flame">Sensor offline</div>
-              <div class="sensor-extra-row">
-                <span id="flame-spectral-tag">Wavelength: 760-1100nm</span>
-                <span class="badge-sensor-status badge-warn" id="status-flame">OFFLINE</span>
-              </div>
-            </div>
-
-            <!-- 5. 4S LiPo Power & Battery System -->
-            <div class="metric-card sensor-card sensor-battery">
-              <div class="metric-header">
-                <div class="sensor-title-col">
-                  <span class="sensor-icon">⚡</span>
-                  <span class="metric-label">POWER &amp; 4S BATTERY</span>
-                </div>
-                <span class="metric-pin">INA219 I2C</span>
-              </div>
-              <div class="metric-value" id="val-batt-pct">-- <span class="unit">%</span></div>
-              <div class="metric-bar-track">
-                <div class="metric-bar-fill fill-batt" id="bar-batt" style="width: 0%"></div>
-              </div>
-              <div class="metric-sub" id="sub-batt-voltage">Pack Voltage: -- V | Current: -- A</div>
-              <!-- 4-Cell breakdown -->
-              <div class="lipo-cells-row">
-                <div class="cell-pill"><span class="cell-lbl">C1</span><span class="cell-v" id="cell-v-1">--V</span></div>
-                <div class="cell-pill"><span class="cell-lbl">C2</span><span class="cell-v" id="cell-v-2">--V</span></div>
-                <div class="cell-pill"><span class="cell-lbl">C3</span><span class="cell-v" id="cell-v-3">--V</span></div>
-                <div class="cell-pill"><span class="cell-lbl">C4</span><span class="cell-v" id="cell-v-4">--V</span></div>
-              </div>
-            </div>
-
-            <!-- 6. GPS Positioning & Nav -->
+            <!-- 3. GPS Location (NEO-7M) -->
             <div class="metric-card sensor-card sensor-gps">
               <div class="metric-header">
                 <div class="sensor-title-col">
                   <span class="sensor-icon">🛰️</span>
-                  <span class="metric-label">GPS NAVIGATION</span>
+                  <span class="metric-label">GPS LOCATION</span>
                 </div>
-                <span class="metric-pin">NEO-M8N UART</span>
+                <span class="metric-pin">NEO-7M UART2</span>
               </div>
-              <div class="metric-value text-dim" id="val-coords">NOT CONNECTED</div>
+              <div class="metric-value text-dim" id="val-coords">GPS OFFLINE</div>
               <div class="metric-bar-track">
                 <div class="metric-bar-fill fill-gps" id="bar-gps" style="width: 0%"></div>
               </div>
-              <div class="metric-sub" id="sub-gps">GPS offline</div>
+              <div class="metric-sub" id="sub-gps">Awaiting NEO-7M GPS telemetry</div>
               <div class="sensor-extra-row">
                 <span id="gps-hdop-val">HDOP: --</span>
                 <span class="badge-sensor-status badge-warn" id="status-gps">NO FIX</span>
-              </div>
-            </div>
-
-            <!-- 7. Barometric Pressure & Density Alt -->
-            <div class="metric-card sensor-card sensor-baro">
-              <div class="metric-header">
-                <div class="sensor-title-col">
-                  <span class="sensor-icon">⏱️</span>
-                  <span class="metric-label">BAROMETRIC PRESSURE</span>
-                </div>
-                <span class="metric-pin">BMP280 I2C</span>
-              </div>
-              <div class="metric-value" id="val-pressure">-- <span class="unit">hPa</span></div>
-              <div class="metric-bar-track">
-                <div class="metric-bar-fill fill-baro" id="bar-pressure" style="width: 0%"></div>
-              </div>
-              <div class="metric-sub" id="sub-pressure">Atmospheric sensor standby</div>
-              <div class="sensor-extra-row">
-                <span id="val-pressure-inhg">-- inHg</span>
-                <span class="badge-sensor-status badge-ok" id="status-baro">CALIBRATED</span>
-              </div>
-            </div>
-
-            <!-- 8. Radio Link & Wi-Fi Quality -->
-            <div class="metric-card sensor-card sensor-rf">
-              <div class="metric-header">
-                <div class="sensor-title-col">
-                  <span class="sensor-icon">📶</span>
-                  <span class="metric-label">RADIO LINK &amp; RSSI</span>
-                </div>
-                <span class="metric-pin">2.4GHz 802.11b/g/n</span>
-              </div>
-              <div class="metric-value" id="val-rssi">-- <span class="unit">dBm</span></div>
-              <div class="metric-bar-track">
-                <div class="metric-bar-fill fill-rssi" id="bar-rssi" style="width: 0%"></div>
-              </div>
-              <div class="metric-sub" id="sub-rssi">Link scanning...</div>
-              <div class="sensor-extra-row">
-                <span id="link-latency-detail">Ping: -- ms</span>
-                <span class="badge-sensor-status badge-warn" id="status-link">DISCONNECTED</span>
               </div>
             </div>
 
@@ -393,24 +240,24 @@
               </div>
               <div class="capability-list">
                 <div class="cap-item">
-                  <span class="cap-name">Manual Flight Controller (Mode 2)</span>
-                  <span class="cap-status cap-on" id="cap-manual">READY (Virtual Sticks)</span>
+                  <span class="cap-name">Manual Flight Controller (ESP32-S3)</span>
+                  <span class="cap-status cap-off" id="cap-manual">NOT CONNECTED</span>
                 </div>
                 <div class="cap-item">
                   <span class="cap-name">Autonomous Takeoff &amp; Landing</span>
-                  <span class="cap-status cap-on" id="cap-auto">ACTIVE</span>
+                  <span class="cap-status cap-off" id="cap-auto">NOT AVAILABLE</span>
                 </div>
                 <div class="cap-item">
-                  <span class="cap-name">Failsafe Return-to-Home (RTH)</span>
-                  <span class="cap-status cap-on" id="cap-rth">GPS ARMED</span>
+                  <span class="cap-name">GPS Telemetry (NEO-7M UART2)</span>
+                  <span class="cap-status cap-off" id="cap-rth">AWAITING FIX</span>
                 </div>
                 <div class="cap-item">
-                  <span class="cap-name">Dual RGB + Radiometric Thermal Cam</span>
-                  <span class="cap-status cap-on" id="cap-camera">READY (ESP32-CAM)</span>
+                  <span class="cap-name">RGB Stream / Thermal Camera</span>
+                  <span class="cap-status cap-on" id="cap-camera">ESP32-CAM RGB (THERMAL: N/A)</span>
                 </div>
                 <div class="cap-item">
-                  <span class="cap-name">Onboard Warning Buzzer &amp; Siren</span>
-                  <span class="cap-status cap-on" id="cap-buzzer">ACTIVE (GPIO 26)</span>
+                  <span class="cap-name">Onboard Warning Buzzer (GPIO 25)</span>
+                  <span class="cap-status cap-on" id="cap-buzzer">AUTONOMOUS (flame || smoke)</span>
                 </div>
               </div>
             </div>
@@ -437,7 +284,7 @@
                 <h2>AI Cam Stream — Actual ESP32-CAM Video</h2>
                 <span class="pro-tag" style="background: rgba(34, 197, 94, 0.2); color: #22c55e; border: 1px solid #22c55e; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: bold;">TY-OV3660 ACTIVE</span>
               </div>
-              <p class="section-desc">Wireless live video stream directly from AI-Thinker ESP32-CAM (SoftAP SSID: <code>FIRE-GUARDIAN-CAM</code>, IP: <code>http://192.168.4.1/stream</code>) with real-time YOLO object detection.</p>
+              <p class="section-desc">Wireless live video stream from AI-Thinker ESP32-CAM (SoftAP SSID: <code>FIRE-GUARDIAN-CAM</code>, Direct Stream: <code>http://192.168.4.1/stream</code> or Local Gateway Relay <code>/api/video/live</code>).</p>
             </div>
             <div class="view-actions">
               <button id="btn-toggle-camera-ai" class="btn-toggle" style="background: #2563eb; color: #fff; font-weight: 700;">▶ START STREAM</button>
@@ -515,29 +362,25 @@
             <!-- Fallback Standby Box if camera or backend is not reachable -->
             <div id="cam-fallback-box-ai" class="cam-fallback-box">
               <span class="cam-fallback-icon">📡</span>
-              <h3 class="cam-fallback-title">ESP32-CAM Live Video Stream Standby</h3>
-              <p class="cam-fallback-desc">
-                The video stream comes directly from the AI-Thinker ESP32-CAM with TY-OV3660 camera.
-                Connect your laptop or mobile device Wi-Fi to:
+              <h3 class="cam-fallback-title" id="cam-fallback-title-ai">ESP32-CAM Live Video Stream Standby</h3>
+              <p class="cam-fallback-desc" id="cam-fallback-desc-ai">
+                Connect MacBook Wi-Fi to <strong>FIRE-GUARDIAN-CAM</strong> while keeping Ethernet connected for internet, then click <strong>Start Stream</strong>.
               </p>
               <div class="cam-fallback-code cam-code-blue">
-                Wi-Fi SSID: <strong>FIRE-GUARDIAN-CAM</strong> &nbsp;|&nbsp; Stream: <strong>http://192.168.4.1/stream</strong>
+                Wi-Fi SSID: <strong>FIRE-GUARDIAN-CAM</strong> &nbsp;|&nbsp; Camera Feed: <strong>http://192.168.4.1</strong>
               </div>
-              <p class="cam-fallback-sub">
-                If running the local YOLO AI vision inference service on this laptop, launch:
+              <p class="cam-fallback-sub" id="cam-fallback-err-ai">
+                Using Local Gateway Relay auto-resolves <code>http://192.168.4.1</code> (`/stream` / `:81/stream`) and avoids CORS/mixed-content blocks. Open <code>http://localhost:4000/</code>.
               </p>
-              <div class="cam-fallback-code cam-code-green">
-                python3 -m ai_pipeline.service.main
-              </div>
               <div class="cam-fallback-actions">
-                <button id="btn-retry-stream-direct" class="btn-primary">
-                  🔄 Retry Direct ESP32-CAM (192.168.4.1)
+                <button id="btn-retry-stream-relay" class="btn-primary">
+                  ⚡ Connect Camera Feed (http://192.168.4.1 via Gateway)
+                </button>
+                <button id="btn-retry-stream-direct" class="btn-secondary">
+                  🔄 Connect Direct (192.168.4.1/stream)
                 </button>
                 <button id="btn-retry-stream-8000" class="btn-secondary">
-                  ⚡ Connect via AI Backend (:8000)
-                </button>
-                <button id="btn-retry-stream-5050" class="btn-secondary">
-                  🚀 Try Port 5050 Feed
+                  🧠 AI Vision Stream (:8000)
                 </button>
               </div>
             </div>
@@ -574,14 +417,14 @@
             <div class="control-item">
               <label>Stream Source:</label>
               <select id="select-cam-source-ai" class="tactical-select">
-                <option value="esp32_cam" selected>📡 Direct AI-Thinker ESP32-CAM (http://192.168.4.1/stream)</option>
-                <option value="fastapi_proxy">⚡ AI Vision Backend Proxy (http://localhost:8000)</option>
-                <option value="flask_gcs">🐍 Flask GCS Feed (http://localhost:5050)</option>
+                <option value="esp32_relay" selected>⚡ Local Gateway Relay (/api/video/live → 192.168.4.1)</option>
+                <option value="esp32_cam">📡 Direct ESP32-CAM (http://192.168.4.1/stream)</option>
+                <option value="fastapi_proxy">🧠 AI Vision Backend Proxy (http://localhost:8000)</option>
               </select>
             </div>
             <div class="control-item" id="esp32-url-group-ai">
-              <label>Camera Stream Endpoint:</label>
-              <input type="text" id="input-esp32-url-ai" class="tactical-select cam-url-input" value="http://192.168.4.1/stream">
+              <label>Camera Source URL:</label>
+              <input type="text" id="input-esp32-url-ai" class="tactical-select cam-url-input" value="http://192.168.4.1">
               <button id="btn-apply-esp32-url-ai" class="btn-primary" style="padding: 6px 12px; font-size: 12px;">Apply URL</button>
             </div>
             <div class="control-item">
@@ -861,7 +704,7 @@
                 <h2>Sensor Monitoring — Real-Time Hardware Integration</h2>
                 <span class="pro-tag" style="background: rgba(0, 212, 255, 0.2); color: #00d4ff; border: 1px solid #00d4ff; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: bold;">ESP32 DEVKIT</span>
               </div>
-              <p class="section-desc">Direct environmental telemetry from onboard ESP32 DevKit hardware (MQ-2 Smoke, Optical Flame Sensor, Hardware Buzzer, NEO-7M GPS, LCD 16x2).</p>
+              <p class="section-desc">Live sensor readings from ESP32 DevKit V1 (<code>http://192.168.4.2/</code>): Flame Sensor, Smoke Sensor (MQ-2), and GPS Location only.</p>
             </div>
             <div class="view-actions">
               <span id="esp32-hw-conn-badge" style="background: rgba(239, 68, 68, 0.2); color: #ef4444; border: 1px solid #ef4444; padding: 5px 12px; border-radius: 4px; font-size: 11px; font-weight: bold; font-family: monospace;">
@@ -871,31 +714,49 @@
             </div>
           </div>
 
-          <!-- Hardware Telemetry Cards Grid -->
-          <div class="diagnostics-grid hw-telemetry-grid" style="margin-bottom: 20px;">
-            
-            <!-- 1. MQ-2 SMOKE SENSOR (GPIO 34 AO) -->
+          <!-- Hardware Telemetry Cards Grid (ONLY Flame, Smoke & GPS) -->
+          <div class="diagnostics-grid hw-telemetry-grid three-sensor-grid" style="margin-bottom: 20px;">
+
+            <!-- 1. FLAME SENSOR (GPIO 27 DO) -->
+            <div class="diag-card" id="card-sensor-flame" style="background: #0d131f; border: 1px solid var(--border-subtle); border-radius: 8px; padding: 16px;">
+              <div class="diag-card-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                <div>
+                  <h4 style="margin: 0; font-size: 15px; color: #fff;">Flame Sensor</h4>
+                  <span style="font-size: 11px; color: #8a96aa; font-family: monospace;">GPIO 27 (DO) &bull; Active-LOW</span>
+                </div>
+                <span class="badge-sensor-status badge-ok" id="status-flame-badge" style="background: rgba(255,255,255,0.1); color: #8a96aa; padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: bold;">OFFLINE</span>
+              </div>
+              <div style="margin: 20px 0; text-align: center;">
+                <div id="flame-sensor-icon" style="font-size: 44px; margin-bottom: 8px; filter: grayscale(1); opacity: 0.5;">🔥</div>
+                <div id="flame-sensor-state-text" style="font-size: 18px; font-weight: bold; color: #8a96aa;">STANDBY (Awaiting ESP32)</div>
+                <div style="font-size: 11px; color: #8a96aa; margin-top: 4px;">Optical IR: 760nm - 1100nm</div>
+              </div>
+              <table class="diag-table" style="width: 100%; font-size: 11px; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 8px;">
+                <tr><td style="color:#8a96aa;">Pin Level:</td><td id="val-flame-pin-level" style="font-family:monospace; text-align:right;">Awaiting packet...</td></tr>
+                <tr><td style="color:#8a96aa;">Trigger Logic:</td><td style="font-family:monospace; text-align:right; color:#00d4ff;">Active-LOW (0V = Flame)</td></tr>
+              </table>
+            </div>
+
+            <!-- 2. MQ-2 SMOKE SENSOR (GPIO 34 AO) -->
             <div class="diag-card" id="card-sensor-mq2" style="background: #0d131f; border: 1px solid var(--border-subtle); border-radius: 8px; padding: 16px;">
               <div class="diag-card-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
                 <div>
-                  <h4 style="margin: 0; font-size: 15px; color: #fff;">MQ-2 Smoke &amp; Gas Sensor</h4>
+                  <h4 style="margin: 0; font-size: 15px; color: #fff;">Smoke Sensor (MQ-2)</h4>
                   <span style="font-size: 11px; color: #8a96aa; font-family: monospace;">GPIO 34 (AO) &bull; 12-Bit ADC</span>
                 </div>
-                <span class="badge-sensor-status badge-ok" id="status-smoke-badge" style="background: #22c55e; color: #000; padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: bold;">SAFE</span>
+                <span class="badge-sensor-status badge-ok" id="status-smoke-badge" style="background: rgba(255,255,255,0.1); color: #8a96aa; padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: bold;">OFFLINE</span>
               </div>
               <div style="margin: 14px 0;">
                 <div style="display: flex; justify-content: space-between; align-items: baseline;">
                   <span style="font-size: 11px; color: #8a96aa;">RAW ANALOG READING:</span>
-                  <span id="val-mq2-raw-ao" style="font-size: 26px; font-family: monospace; font-weight: 800; color: #00d4ff;">-- <span style="font-size: 14px; color: #8a96aa;">/ 4095</span></span>
+                  <span id="val-mq2-raw-ao" style="font-size: 26px; font-family: monospace; font-weight: 800; color: #00d4ff;">-- / 4095</span>
                 </div>
                 <div class="metric-bar-track" style="margin-top: 8px; height: 10px; background: #162032; border-radius: 5px; overflow: hidden;">
                   <div class="metric-bar-fill" id="bar-mq2-fill" style="width: 0%; height: 100%; background: #22c55e; transition: width 0.3s ease;"></div>
                 </div>
               </div>
-              
-              <!-- Configurable Smoke Threshold Controls -->
               <div style="background: #111a2c; padding: 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.06); margin-top: 12px;">
-                <span style="font-size: 10px; color: #8a96aa; font-weight: bold; letter-spacing: 0.5px; display: block; margin-bottom: 8px;">CONFIGURABLE SAFETY THRESHOLDS:</span>
+                <span style="font-size: 10px; color: #8a96aa; font-weight: bold; letter-spacing: 0.5px; display: block; margin-bottom: 8px;">SMOKE THRESHOLDS (RAW ADC):</span>
                 <div style="display: flex; flex-direction: column; gap: 8px; font-size: 11px;">
                   <div style="display: flex; justify-content: space-between; align-items: center;">
                     <span style="color: #fbbf24;">Warning Level:</span>
@@ -911,147 +772,99 @@
               </div>
             </div>
 
-            <!-- 2. FLAME SENSOR (GPIO 27 DO) -->
-            <div class="diag-card" id="card-sensor-flame" style="background: #0d131f; border: 1px solid var(--border-subtle); border-radius: 8px; padding: 16px;">
-              <div class="diag-card-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                <div>
-                  <h4 style="margin: 0; font-size: 15px; color: #fff;">Optical Flame Detector</h4>
-                  <span style="font-size: 11px; color: #8a96aa; font-family: monospace;">GPIO 27 (DO) &bull; Active-LOW</span>
-                </div>
-                <span class="badge-sensor-status badge-ok" id="status-flame-badge" style="background: #22c55e; color: #000; padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: bold;">NOT DETECTED</span>
-              </div>
-              <div style="margin: 20px 0; text-align: center;">
-                <div id="flame-sensor-icon" style="font-size: 44px; margin-bottom: 8px; filter: grayscale(1); opacity: 0.5;">🔥</div>
-                <div id="flame-sensor-state-text" style="font-size: 18px; font-weight: bold; color: #22c55e;">CLEAR (NO FLAME)</div>
-                <div style="font-size: 11px; color: #8a96aa; margin-top: 4px;">Optical Band: 760nm - 1100nm IR spectrum</div>
-              </div>
-              <table class="diag-table" style="width: 100%; font-size: 11px; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 8px;">
-                <tr><td style="color:#8a96aa;">Digital Pin Level:</td><td id="val-flame-pin-level" style="font-family:monospace; text-align:right;">HIGH (3.3V)</td></tr>
-                <tr><td style="color:#8a96aa;">Trigger Polarity:</td><td style="font-family:monospace; text-align:right; color:#00d4ff;">Active-LOW (0V = Flame)</td></tr>
-              </table>
-            </div>
-
-            <!-- 3. EMERGENCY ALARM BUZZER (GPIO 25) -->
-            <div class="diag-card" id="card-sensor-buzzer" style="background: #0d131f; border: 1px solid var(--border-subtle); border-radius: 8px; padding: 16px;">
-              <div class="diag-card-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                <div>
-                  <h4 style="margin: 0; font-size: 15px; color: #fff;">Emergency Alarm Buzzer</h4>
-                  <span style="font-size: 11px; color: #8a96aa; font-family: monospace;">GPIO 25 &bull; Hardware Output</span>
-                </div>
-                <span class="badge-sensor-status badge-ok" id="status-buzzer-badge" style="background: rgba(255,255,255,0.1); color: #8a96aa; padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: bold;">OFF</span>
-              </div>
-              <div style="margin: 20px 0; text-align: center;">
-                <div id="buzzer-sensor-icon" style="font-size: 44px; margin-bottom: 8px;">🔇</div>
-                <div id="val-buzzer-state-text" style="font-size: 18px; font-weight: bold; color: #8a96aa;">BUZZER: OFF (SILENT)</div>
-                <div style="font-size: 11px; color: #8a96aa; margin-top: 4px;">Hardware Alarm Siren on ESP32</div>
-              </div>
-              <div style="display: flex; gap: 8px; margin-top: 14px;">
-                <button id="btn-trigger-hardware-buzzer" class="btn-secondary" style="flex: 1; padding: 8px; font-size: 11px; font-weight: bold;">🔔 Trigger Hardware Siren</button>
-              </div>
-            </div>
-
-            <!-- 4. NEO-7M GPS RECEIVER (GPIO 16 RX / GPIO 17 TX) -->
+            <!-- 3. NEO-7M GPS LOCATION (GPIO 16 RX / GPIO 17 TX) -->
             <div class="diag-card" id="card-sensor-gps" style="background: #0d131f; border: 1px solid var(--border-subtle); border-radius: 8px; padding: 16px;">
               <div class="diag-card-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
                 <div>
-                  <h4 style="margin: 0; font-size: 15px; color: #fff;">NEO-7M GPS Receiver</h4>
+                  <h4 style="margin: 0; font-size: 15px; color: #fff;">GPS Location (NEO-7M)</h4>
                   <span style="font-size: 11px; color: #8a96aa; font-family: monospace;">UART2 &bull; GPIO 16 (RX), GPIO 17 (TX)</span>
                 </div>
                 <span class="badge-sensor-status badge-ok" id="status-gps-diag-badge" style="background: rgba(239, 68, 68, 0.2); color: #ef4444; padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: bold;">OFFLINE</span>
               </div>
-              <table class="diag-table" style="width: 100%; font-size: 12px; line-height: 1.8;">
+              <table class="diag-table" style="width: 100%; font-size: 12px; line-height: 1.9;">
                 <tr><td style="color:#8a96aa;">Latitude:</td><td id="diag-gps-lat" style="font-family:monospace; text-align:right; font-weight:bold;">--</td></tr>
                 <tr><td style="color:#8a96aa;">Longitude:</td><td id="diag-gps-lon" style="font-family:monospace; text-align:right; font-weight:bold;">--</td></tr>
-                <tr><td style="color:#8a96aa;">Satellites:</td><td id="diag-gps-sat-count" style="font-family:monospace; text-align:right; color:#00d4ff;">-- Locked</td></tr>
-                <tr><td style="color:#8a96aa;">GPS Link Status:</td><td id="diag-gps-fix-type" style="font-family:monospace; text-align:right; color:#ef4444;">Awaiting Lock</td></tr>
-              </table>
-            </div>
-
-            <!-- 5. AUTONOMOUS SAFETY INTERLOCK (OR LOGIC) -->
-            <div class="diag-card" id="card-sensor-safety" style="background: #0d131f; border: 1px solid var(--border-subtle); border-radius: 8px; padding: 16px;">
-              <div class="diag-card-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                <div>
-                  <h4 style="margin: 0; font-size: 15px; color: #fff;">Autonomous Safety Interlock</h4>
-                  <span style="font-size: 11px; color: #8a96aa; font-family: monospace;">Hardware Logic &bull; Zero Delay Loop</span>
-                </div>
-                <span class="badge-sensor-status badge-ok" id="status-safety-badge" style="background: #22c55e; color: #000; padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: bold;">ACTIVE</span>
-              </div>
-              
-              <div style="background: #0b1322; border: 1px solid #1e293b; border-radius: 6px; padding: 12px; margin: 10px 0; font-family: monospace; font-size: 12px; color: #38bdf8; line-height: 1.6;">
-                <div style="color: #94a3b8; font-size: 10px; margin-bottom: 4px;">FIRMWARE INTERLOCK FORMULA:</div>
-                <code>danger = (flame == LOW || mq2 &gt;= 1800);</code>
-                <div style="margin-top: 6px; color: #22c55e;">digitalWrite(PIN_BUZZER, danger ? HIGH : LOW);</div>
-              </div>
-              <div style="font-size: 11px; color: #8a96aa; text-align: center; margin-top: 6px;">
-                Runs 100% autonomously on ESP32 without relying on Wi-Fi or cloud
-              </div>
-            </div>
-
-            <!-- 6. ESP32 CONNECTION & SYSTEM HEALTH -->
-            <div class="diag-card" id="card-sensor-system" style="background: #0d131f; border: 1px solid var(--border-subtle); border-radius: 8px; padding: 16px;">
-              <div class="diag-card-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                <div>
-                  <h4 style="margin: 0; font-size: 15px; color: #fff;">ESP32 DevKit Link Health</h4>
-                  <span style="font-size: 11px; color: #8a96aa; font-family: monospace;">Firmware: v1.1.0</span>
-                </div>
-                <span class="badge-sensor-status" id="badge-system-link" style="background: rgba(239, 68, 68, 0.2); color: #ef4444; padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: bold;">OFFLINE</span>
-              </div>
-              <table class="diag-table" style="width: 100%; font-size: 12px; line-height: 1.8;">
-                <tr><td style="color:#8a96aa;">ESP32 Connection:</td><td id="diag-esp-link-state" style="font-family:monospace; text-align:right; color:#ef4444; font-weight:bold;">DISCONNECTED</td></tr>
+                <tr><td style="color:#8a96aa;">Satellites / HDOP:</td><td id="diag-gps-sat-count" style="font-family:monospace; text-align:right; color:#00d4ff;">-- / --</td></tr>
+                <tr><td style="color:#8a96aa;">Altitude / Speed:</td><td id="diag-gps-alt-spd" style="font-family:monospace; text-align:right; color:#cbd5e1;">-- / --</td></tr>
+                <tr><td style="color:#8a96aa;">GPS Link Status:</td><td id="diag-gps-fix-type" style="font-family:monospace; text-align:right; color:#ef4444;">GPS OFFLINE</td></tr>
                 <tr><td style="color:#8a96aa;">Last Update:</td><td id="diag-sensor-last-ts" style="font-family:monospace; text-align:right; font-size:11px;">--</td></tr>
-                <tr><td style="color:#8a96aa;">Link Transport:</td><td style="font-family:monospace; text-align:right;">WebSocket / USB Serial</td></tr>
-                <tr><td style="color:#8a96aa;">Telemetry Status:</td><td id="diag-telemetry-status" style="font-family:monospace; text-align:right; color:#8a96aa;">Awaiting Packets</td></tr>
               </table>
+              <div style="margin-top: 12px;">
+                <a id="diag-gps-google-link" href="#" target="_blank" rel="noopener noreferrer" class="btn-secondary hidden" style="display:inline-block;width:100%;text-align:center;text-decoration:none;padding:8px;font-size:12px;">🗺 Open GPS Location in Google Maps</a>
+              </div>
             </div>
 
           </div>
         </section>
 
-<section id="screen-map" class="screen-view">
+        <section id="screen-map" class="screen-view">
           <div class="view-header">
             <div>
-              <h2>Tactical Wildfire GPS Map</h2>
-              <p class="section-desc">Interactive geo-referenced map plotting live drone position, flight perimeter, and fire incident markers.</p>
+              <h2>Live Drone GPS Tracking</h2>
+              <p class="section-desc">Interactive live NEO-7M GPS map plotting drone position and movement trail from ESP32 DevKit telemetry.</p>
             </div>
             <div class="view-actions">
-              <button id="btn-map-center-drone" class="btn-secondary">Center on Drone</button>
-              <button id="btn-map-clear-pins" class="btn-secondary">Clear Old Markers</button>
+              <button id="btn-map-center-drone" class="btn-primary">🎯 Center on Drone</button>
+              <button id="btn-map-clear-pins" class="btn-secondary">🧹 Clear Trail</button>
+              <a id="btn-map-open-google" href="#" target="_blank" rel="noopener noreferrer" class="btn-secondary hidden" style="text-decoration:none;display:inline-flex;align-items:center;">🗺 Google Maps</a>
             </div>
           </div>
 
-          <div class="tactical-map-container">
-            <canvas id="canvas-tactical-map" width="1000" height="600"></canvas>
-            
+          <div class="tactical-map-container" id="tactical-map-container">
+            <div id="leaflet-tactical-map" class="leaflet-map-surface"></div>
+            <canvas id="canvas-tactical-map" width="1000" height="600" style="display:none;"></canvas>
+
+            <div id="map-offline-banner" class="map-offline-overlay">
+              <span class="map-offline-badge">🛰 GPS OFFLINE</span>
+              <span id="map-offline-reason">GPS SIGNAL NOT AVAILABLE — Waiting for NEO-7M outdoor fix</span>
+            </div>
+
             <!-- Map HUD overlays -->
             <div class="map-hud-overlay">
               <div class="map-status-pill">
-                <span id="map-drone-pos">DRONE: 12.971600 N, 77.594600 E</span>
+                <span id="map-drone-pos">DRONE: GPS OFFLINE</span>
               </div>
               <div class="map-legend">
                 <div class="legend-entry"><span class="legend-sym sym-drone">▲</span> Live Drone</div>
-                <div class="legend-entry"><span class="legend-sym sym-fire">●</span> Confirmed Fire</div>
-                <div class="legend-entry"><span class="legend-sym sym-smoke">●</span> Smoke Anomaly</div>
-                <div class="legend-entry"><span class="legend-sym sym-home">⌂</span> Pilot Home</div>
+                <div class="legend-entry"><span class="legend-sym" style="color:#00d4ff;">━</span> Flight Trail</div>
+                <div class="legend-entry"><span class="legend-sym sym-fire">●</span> Fire Alert</div>
+                <div class="legend-entry"><span class="legend-sym sym-home">◉</span> Last Known Fix</div>
               </div>
             </div>
           </div>
 
           <div class="map-coordinates-bar">
             <div class="coord-col">
-              <span class="coord-label">LATITUDE:</span>
-              <span class="coord-data" id="map-lat">12.971600°</span>
+              <span class="coord-label">LATITUDE</span>
+              <span class="coord-data" id="map-lat">--</span>
             </div>
             <div class="coord-col">
-              <span class="coord-label">LONGITUDE:</span>
-              <span class="coord-data" id="map-lon">77.594600°</span>
+              <span class="coord-label">LONGITUDE</span>
+              <span class="coord-data" id="map-lon">--</span>
             </div>
             <div class="coord-col">
-              <span class="coord-label">ALTITUDE:</span>
-              <span class="coord-data" id="map-alt">24.5 m</span>
+              <span class="coord-label">ALTITUDE</span>
+              <span class="coord-data" id="map-alt">--</span>
             </div>
             <div class="coord-col">
-              <span class="coord-label">SATELLITES:</span>
-              <span class="coord-data" id="map-sats">9 Locked (3D Fix)</span>
+              <span class="coord-label">GROUND SPEED</span>
+              <span class="coord-data" id="map-speed">--</span>
+            </div>
+            <div class="coord-col">
+              <span class="coord-label">SATELLITES</span>
+              <span class="coord-data" id="map-sats">--</span>
+            </div>
+            <div class="coord-col">
+              <span class="coord-label">HDOP</span>
+              <span class="coord-data" id="map-hdop">--</span>
+            </div>
+            <div class="coord-col">
+              <span class="coord-label">FIX STATUS</span>
+              <span class="coord-data" id="map-fix-status">GPS OFFLINE</span>
+            </div>
+            <div class="coord-col">
+              <span class="coord-label">LAST UPDATE</span>
+              <span class="coord-data" id="map-last-update">--</span>
             </div>
           </div>
         </section>
@@ -1161,7 +974,7 @@
             <div class="hud-pill"><span class="hud-label">ALTITUDE:</span> <span id="hud-flight-alt" class="hud-val">0.0 m</span></div>
             <div class="hud-pill"><span class="hud-label">V.SPEED:</span> <span id="hud-flight-vspeed" class="hud-val">+0.0 m/s</span></div>
             <div class="hud-pill"><span class="hud-label">G.SPEED:</span> <span id="hud-flight-speed" class="hud-val">0.0 km/h</span></div>
-            <div class="hud-pill"><span class="hud-label">BATTERY:</span> <span id="hud-flight-batt" class="hud-val text-green">15.6V (98%)</span></div>
+            <div class="hud-pill"><span class="hud-label">BATTERY:</span> <span id="hud-flight-batt" class="hud-val text-dim">NOT INSTALLED</span></div>
             <div class="hud-pill"><span class="hud-label">HEADING:</span> <span id="hud-flight-heading" class="hud-val">180° S</span></div>
             <div class="hud-pill"><span class="hud-label">LINK:</span> <span id="hud-flight-link" class="hud-val text-green">18ms / 30Hz</span></div>
           </div>

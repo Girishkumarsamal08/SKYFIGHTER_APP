@@ -301,6 +301,8 @@
       }
     } catch (_) {}
     if (window.location.protocol === 'file:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+      // When served by local hardware gateway (:4000), skip cross-origin Vercel cloud fetch unless custom base is set
+      if (window.location.port === '4000') return null;
       return 'https://skyfighter-delta.vercel.app/api/sensor';
     }
     return '/api/sensor';
@@ -308,9 +310,10 @@
 
   async function poll() {
     if (busy || document.hidden) return;
+    const endpoint = getApiUrl();
+    if (!endpoint) return;
     busy = true;
     try {
-      const endpoint = getApiUrl();
       const res = await fetch(endpoint, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       data = await res.json();
