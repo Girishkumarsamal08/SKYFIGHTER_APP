@@ -3145,25 +3145,42 @@ function initSimulatedCanvases() {
     });
   }
 
-  // Probe Local Gateway (:4000) camera status to auto-connect ESP32-CAM when available
-  if (window.location.protocol === 'http:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
-    const checkCameraLive = () => {
-      if (isStreamRunning) return;
-      const gwUrl = getLocalGatewayUrl();
-      fetch(`${gwUrl}/api/camera/status`)
-        .then(r => r.json())
-        .then(data => {
-          if (data && data.camera && data.camera.online && !isStreamRunning) {
+  // Probe Local Gateway (:4000) AND (when on HTTP/file:) direct ESP32-CAM (192.168.4.1) to auto-connect live video
+  const checkCameraLive = () => {
+    if (isStreamRunning) return;
+    const gwUrl = getLocalGatewayUrl();
+    fetch(`${gwUrl}/api/camera/status`)
+      .then(r => r.ok ? r.json() : null)
+      .then(data => {
+        if (data && data.camera && data.camera.online) {
+          state.cameraOnline = true;
+          if (!isStreamRunning) {
             console.log('[AutoStream] Local gateway detected ESP32-CAM online. Starting relay stream...');
             startVisionStream(null, 'esp32_relay');
           }
-        })
-        .catch(() => {});
-    };
+          renderTelemetryUI();
+        }
+      })
+      .catch(() => {
+        if (window.location.protocol !== 'https:') {
+          fetch('http://192.168.4.1/status', { signal: AbortSignal.timeout ? AbortSignal.timeout(1200) : undefined })
+            .then(r => {
+              if (!r.ok) throw new Error('CAM status failed');
+              state.cameraOnline = true;
+              if (selCamSourceAi) selCamSourceAi.value = 'esp32_cam';
+              if (!isStreamRunning) {
+                console.log('[AutoStream] Direct FIRE-GUARDIAN-CAM detected on 192.168.4.1. Starting stream...');
+                startVisionStream('http://192.168.4.1/stream', 'esp32_cam');
+              }
+              renderTelemetryUI();
+            })
+            .catch(() => {});
+        }
+      });
+  };
 
-    setInterval(checkCameraLive, 3500);
-    setTimeout(checkCameraLive, 1200);
-  }
+  setInterval(checkCameraLive, 3000);
+  setTimeout(checkCameraLive, 1200);
 }
 
 // ========================================================
@@ -4168,19 +4185,76 @@ function initBackendServiceLink() {
     });
   }
 
+  function extractFromLocalHtmlDashboard(html) {
+    if (!html || !html.includes('<') || !(/smoke|flame|mq-?2|gps/i.test(html))) return null;
+    const plain = html
+      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ');
+    const smokeMatch = plain.match(/(?:mq-?2(?:\s*raw)?(?:\s*adc)?|smoke(?:\s*value|\s*adc)?)[^0-9]{0,24}(\d{1,4})/i);
+    if (!smokeMatch) return null;
+    const smokeAdc = parseInt(smokeMatch[1], 10);
+    if (!Number.isFinite(smokeAdc) || smokeAdc < 0 || smokeAdc > 4095) return null;
+
+    const flameDetected =
+      /flame(?:\s*sensor)?[^.\n]{0,28}(?:detected|yes|low|active|fire)/i.test(plain) &&
+      !/no flame|normal|clear|not detected/i.test((plain.match(/flame.{0,36}/i) || [''])[0]);
+    const smokeDetected =
+      /smoke(?:\s*\(mq-2\))?[^.\n]{0,28}(?:detected|yes|alert|critical)/i.test(plain) &&
+      !/normal|safe|clear/i.test((plain.match(/smoke.{0,36}/i) || [''])[0]);
+    const latMatch = plain.match(/lat(?:itude)?[^0-9-]{0,16}(-?\d+\.\d{3,})/i);
+    const lonMatch = plain.match(/(?:lon(?:gitude)?|lng)[^0-9-]{0,16}(-?\d+\.\d{3,})/i);
+    const latitude = latMatch ? parseFloat(latMatch[1]) : null;
+    const longitude = lonMatch ? parseFloat(lonMatch[1]) : null;
+    const gpsValid = latitude !== null && longitude !== null && !(latitude === 0 && longitude === 0);
+
+    return {
+      smoke: { rawAdc: smokeAdc, detected: smokeDetected },
+      flame: { detected: flameDetected },
+      buzzer: { active: flameDetected || smokeDetected },
+      gps: { valid: gpsValid, latitude, longitude }
+    };
+  }
+
   async function tryDirectDevkitFallback(signal) {
     if (window.location.protocol === 'https:') return false;
-    const candidates = ['http://192.168.4.2/telemetry', 'http://192.168.4.2/data'];
+
+    // Also check if FIRE-GUARDIAN-CAM (192.168.4.1) is reachable directly
+    fetch('http://192.168.4.1/status', { signal })
+      .then(r => {
+        state.cameraOnline = Boolean(r && r.ok);
+      })
+      .catch(() => {
+        state.cameraOnline = false;
+      });
+
+    const candidates = [
+      'http://192.168.4.2/telemetry',
+      'http://192.168.4.2/data',
+      'http://192.168.4.2/sensors',
+      'http://192.168.4.2/',
+      'http://192.168.4.50/data',
+      'http://192.168.4.3/data'
+    ];
     for (const url of candidates) {
       try {
         const res = await fetch(url, { signal });
         if (!res.ok) continue;
-        const d = await res.json();
-        const smokeAdc = d?.smoke?.rawAdc ?? d?.smokeValue ?? d?.smoke_adc;
+        const bodyText = await res.text();
+        let d = null;
+        try {
+          d = JSON.parse(bodyText);
+        } catch (_) {
+          d = extractFromLocalHtmlDashboard(bodyText);
+        }
+        if (!d) continue;
+        const smokeAdc = d?.smoke?.rawAdc ?? d?.smokeValue ?? d?.smoke_adc ?? d?.sensors?.mq2_adc;
         if (typeof smokeAdc !== 'number') continue;
-        const gValid = Boolean(d?.gps?.valid ?? d?.gpsValid);
+        const gValid = Boolean(d?.gps?.valid ?? d?.gpsValid ?? d?.gps_fixed);
         const lat = gValid ? (d?.gps?.latitude ?? d?.latitude ?? null) : null;
         const lon = gValid ? (d?.gps?.longitude ?? d?.longitude ?? null) : null;
+        const hostIp = new URL(url).hostname;
         applyBackendTelemetry({
           online: { devkit: true },
           environment: {
@@ -4199,7 +4273,7 @@ function initBackendServiceLink() {
             speedKmh: d?.gps?.speedKmh ?? d?.speedKmh ?? null,
             gpsReceiving: Boolean(d?.gps?.receiving ?? d?.gpsReceiving),
             wifiMode: d?.wifiMode ?? 'STA',
-            ipAddress: d?.ip ?? '192.168.4.2',
+            ipAddress: d?.ip ?? hostIp,
             rssi: d?.rssi ?? null,
             timestamp: Date.now()
           }

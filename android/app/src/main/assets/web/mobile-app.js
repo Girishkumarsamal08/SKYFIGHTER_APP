@@ -349,7 +349,69 @@
   // ========================================================
   // 4. LIVE TELEMETRY ENGINE & CLOUD API POLLER
   // ========================================================
+  async function pollLocalHardwareDirect() {
+    const devkitCandidates = [
+      'http://192.168.4.2/telemetry',
+      'http://192.168.4.2/data',
+      'http://192.168.4.2/sensors',
+      'http://192.168.4.2/'
+    ];
+    for (const url of devkitCandidates) {
+      try {
+        const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(1500) });
+        if (!res.ok) continue;
+        const txt = await res.text();
+        let d = null;
+        try {
+          d = JSON.parse(txt);
+        } catch (_) {
+          const plain = txt.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ');
+          const m = plain.match(/(?:mq-?2(?:\s*raw)?(?:\s*adc)?|smoke(?:\s*value|\s*adc)?)[^0-9]{0,24}(\d{1,4})/i);
+          if (m) {
+            const latM = plain.match(/lat(?:itude)?[^0-9-]{0,16}(-?\d+\.\d{3,})/i);
+            const lonM = plain.match(/(?:lon(?:gitude)?|lng)[^0-9-]{0,16}(-?\d+\.\d{3,})/i);
+            const flameOn = /flame[^.\n]{0,28}(?:detected|yes|low|active)/i.test(plain) && !/no flame|normal|clear/i.test((plain.match(/flame.{0,36}/i) || [''])[0]);
+            d = { smokeValue: parseInt(m[1], 10), flame: flameOn, smoke: false, gpsValid: Boolean(latM && lonM), latitude: latM ? parseFloat(latM[1]) : null, longitude: lonM ? parseFloat(lonM[1]) : null };
+          }
+        }
+        if (!d) continue;
+        const smokeVal = d?.smoke?.rawAdc ?? d?.smokeValue ?? d?.smoke_adc;
+        if (typeof smokeVal !== 'number') continue;
+        const flameVal = Boolean(d?.flame?.detected ?? d?.flameDetected ?? d?.flame_detected ?? d?.flame);
+        const smokeDet = Boolean(d?.smoke?.detected ?? d?.smokeDetected ?? d?.smoke_detected ?? d?.smoke);
+        const gValid = Boolean(d?.gps?.valid ?? d?.gpsValid ?? d?.gps_fixed);
+        const lat = gValid ? (d?.gps?.latitude ?? d?.latitude ?? null) : null;
+        const lon = gValid ? (d?.gps?.longitude ?? d?.longitude ?? null) : null;
+        return {
+          latest: {
+            flame: flameVal,
+            flameDetected: flameVal,
+            smoke: smokeDet,
+            danger: flameVal || smokeDet,
+            smokeValue: smokeVal,
+            buzzerActive: Boolean(d?.buzzer?.active ?? d?.buzzer ?? (flameVal || smokeDet)),
+            gpsValid: gValid && lat !== null && lon !== null && !(lat === 0 && lon === 0),
+            latitude: lat,
+            longitude: lon,
+            satellites: d?.gps?.satellites ?? d?.satellites ?? 0
+          }
+        };
+      } catch (_) {}
+    }
+    return null;
+  }
+
   async function pollTelemetry() {
+    // Prefer direct ESP32 local link when on FIRE-GUARDIAN-CAM Wi-Fi, then fall back to cloud API
+    const localData = await pollLocalHardwareDirect();
+    if (localData) {
+      state.droneData = localData;
+      state.isOnline = true;
+      state.lastSyncTime = Date.now();
+      renderAllScreens();
+      return;
+    }
+
     const endpoint = `${state.apiBase.replace(/\/+$/, '')}/api/sensor`;
     try {
       const res = await fetch(endpoint, { cache: 'no-store', signal: AbortSignal.timeout(6000) });
@@ -788,7 +850,7 @@
 
     $('btn-reset-settings')?.addEventListener('click', () => {
       state.apiBase = 'https://skyfighter-delta.vercel.app';
-      state.camUrl = 'http://192.168.4.1/stream';
+      state.camUrl = 'http://192.168.4.2/';
       state.pollInterval = 2000;
       localStorage.removeItem('fg_api_base');
       localStorage.removeItem('fg_cam_url');

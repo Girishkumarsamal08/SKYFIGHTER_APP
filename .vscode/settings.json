@@ -10,6 +10,13 @@
   "java.import.gradle.java.home": "/opt/homebrew/opt/openjdk@17",
   "java.import.gradle.wrapper.enabled": true,
   "gradle.java.home": "/opt/homebrew/opt/openjdk@17",
-  "gradle.nestedProjects": true,
+  "gradle.nestedProjects": [
+    "android"
+  ],
+  "java.import.exclusions": [
+    "**/node_modules/**",
+    "**/SKYFIGHTER_RELEASE/**",
+    "**/build_apk/**"
+  ],
   "java.configuration.updateBuildConfiguration": "interactive"
 }
