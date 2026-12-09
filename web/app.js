@@ -959,6 +959,8 @@ function renderTelemetryUI() {
     setElemText('status-gps-diag-badge', 'OFFLINE');
     setElemStyle('status-gps-diag-badge', 'background', 'rgba(239,68,68,0.2)');
     setElemStyle('status-gps-diag-badge', 'color', '#ef4444');
+    const diagGpsLinkOff = document.getElementById('diag-gps-google-link');
+    if (diagGpsLinkOff) diagGpsLinkOff.classList.add('hidden');
 
     setElemText('esp32-hw-conn-badge', 'ESP32: DISCONNECTED');
     setElemStyle('esp32-hw-conn-badge', 'background', 'rgba(239,68,68,0.2)');
@@ -1333,6 +1335,7 @@ function renderTelemetryUI() {
     const diagGpsLink = document.getElementById('diag-gps-google-link');
     if (diagGpsLink) {
       diagGpsLink.href = `https://www.google.com/maps?q=${g.latitude},${g.longitude}`;
+      diagGpsLink.style.display = 'block';
       diagGpsLink.classList.remove('hidden');
     }
     setElemText('cap-rth', `FIX LOCKED (${satsNum} SATS)`);
@@ -1344,8 +1347,10 @@ function renderTelemetryUI() {
       if (lastFix && typeof lastFix.latitude === 'number' && typeof lastFix.longitude === 'number') {
         diagGpsLink.href = `https://www.google.com/maps?q=${lastFix.latitude},${lastFix.longitude}`;
         diagGpsLink.textContent = '🗺 Open Last Known GPS in Google Maps';
+        diagGpsLink.style.display = 'block';
         diagGpsLink.classList.remove('hidden');
       } else {
+        diagGpsLink.style.display = '';
         diagGpsLink.classList.add('hidden');
       }
     }
