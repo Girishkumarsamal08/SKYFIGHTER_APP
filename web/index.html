@@ -1609,13 +1609,13 @@
                 <ul>
                   <li><strong>System A (ESP32 DevKit V1):</strong> Flame sensor (GPIO 27), MQ-2 smoke sensor (GPIO 34), active buzzer (GPIO 25, OR logic), NEO-7M GPS (UART2 GPIO 16/17).</li>
                   <li><strong>System B (ESP32-S3 + ESP-FC):</strong> MPU9250 IMU (I2C GPIO 8/9), FlySky PPM (GPIO 6), 4× 1400KV motors via ESCs.</li>
-                  <li><strong>System C (ESP32-CAM):</strong> AI-Thinker OV2640 MJPEG stream (`/stream`) processed by laptop FastAPI + YOLOv8n (`Human`, `Animal`, `Fire`, `Smoke`).</li>
+                  <li><strong>System C (ESP32-CAM):</strong> AI-Thinker OV2640 MJPEG stream (<code>/stream</code>) processed by laptop FastAPI + YOLOv8n (<code>Human</code>, <code>Animal</code>, <code>Fire</code>, <code>Smoke</code>).</li>
                 </ul>
               </article>
               <article class="report-highlight-box">
                 <h4>VERIFICATION &amp; STATUS NOTES</h4>
                 <ul>
-                  <li><strong>Firmware fixes:</strong> Alarm corrected from AND to OR, 60 s MQ-2 warm-up + hysteresis added, invalid `0,0` / stale GPS rejected.</li>
+                  <li><strong>Firmware fixes:</strong> Alarm corrected from AND to OR, 60 s MQ-2 warm-up + hysteresis added, invalid <code>0,0</code> / stale GPS rejected.</li>
                   <li><strong>Pending hardware checks:</strong> MQ-2 clean-air/smoke baseline, GPS outdoor fix, camera stream capture, and resolving ESP-FC roll tendency during bench checks (props removed).</li>
                 </ul>
               </article>
