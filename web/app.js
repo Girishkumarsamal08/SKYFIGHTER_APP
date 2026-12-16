@@ -12,6 +12,7 @@ import {
   ControlLeaseManager,
   evaluateCompositeHazard
 } from './protocol.js';
+import { SKYFIGHTER_TEAM_MEMBERS } from './team-data.js';
 
 // ========================================================
 // APPLICATION STATE
@@ -217,6 +218,11 @@ function bootApp() {
     console.error('[GCS] Auto-connect error:', e);
   }
   try {
+    initAboutTeam();
+  } catch (e) {
+    console.error('[GCS] About Team init error:', e);
+  }
+  try {
     renderTelemetryUI();
   } catch (e) {
     console.error('[GCS] Render UI error:', e);
@@ -254,7 +260,7 @@ function initServiceWorker() {
 }
 
 // ========================================================
-// NAVIGATION MANAGEMENT (10 SCREENS)
+// NAVIGATION MANAGEMENT (11 SCREENS)
 // ========================================================
 function initNavigation() {
   const sidebarItems = document.querySelectorAll('.nav-item');
@@ -4728,4 +4734,220 @@ function handleIncomingSerialLine(line) {
     state.lastTelemetryTimestamp = Date.now();
     renderTelemetryUI();
   }
+}
+
+// ========================================================
+// ABOUT TEAM DIRECTORY & REUSABLE MEMBER DETAILS MODAL
+// ========================================================
+function createTeamFallbackBadge(slotText) {
+  const fallback = document.createElement('div');
+  fallback.className = 'team-photo-fallback';
+  fallback.setAttribute('aria-hidden', 'true');
+
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', '48');
+  svg.setAttribute('height', '48');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.5');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2');
+  const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  circle.setAttribute('cx', '12');
+  circle.setAttribute('cy', '7');
+  circle.setAttribute('r', '4');
+  svg.appendChild(path);
+  svg.appendChild(circle);
+
+  const label = document.createElement('span');
+  label.className = 'fallback-code';
+  label.textContent = `MEMBER ${slotText}`;
+
+  fallback.appendChild(svg);
+  fallback.appendChild(label);
+  return fallback;
+}
+
+function populateTeamModalList(listEl, items) {
+  if (!listEl) return;
+  listEl.innerHTML = '';
+  const entries = Array.isArray(items) && items.length > 0
+    ? items
+    : ['Information pending update in team-data.js'];
+
+  entries.forEach((text) => {
+    const li = document.createElement('li');
+    li.textContent = text;
+    listEl.appendChild(li);
+  });
+}
+
+function initAboutTeam() {
+  const grid = document.getElementById('team-members-grid');
+  const countEl = document.getElementById('team-member-count');
+  const modal = document.getElementById('modal-team-member');
+  if (!grid || !modal) return;
+
+  const members = Array.isArray(SKYFIGHTER_TEAM_MEMBERS) ? SKYFIGHTER_TEAM_MEMBERS : [];
+  if (countEl) {
+    countEl.textContent = `${members.length} MEMBERS`;
+  }
+
+  let lastTriggerButton = null;
+  let closeTimer = null;
+
+  const modalSlot = document.getElementById('team-modal-slot');
+  const modalRegHeader = document.getElementById('team-modal-reg-header');
+  const modalPhoto = document.getElementById('team-modal-photo');
+  const modalPhotoFallback = document.getElementById('team-modal-photo-fallback');
+  const modalFallbackLabel = document.getElementById('team-modal-fallback-label');
+  const modalName = document.getElementById('team-modal-name');
+  const modalReg = document.getElementById('team-modal-reg');
+  const modalRole = document.getElementById('team-modal-role');
+  const modalDesc = document.getElementById('team-modal-desc');
+  const modalResp = document.getElementById('team-modal-responsibilities');
+  const modalContrib = document.getElementById('team-modal-contributions');
+  const btnCloseTop = document.getElementById('btn-close-team-modal');
+  const btnCloseBottom = document.getElementById('btn-team-modal-done');
+
+  function showModalFallback(slotLabel) {
+    if (modalPhoto) modalPhoto.classList.add('hidden');
+    if (modalFallbackLabel) modalFallbackLabel.textContent = `MEMBER ${slotLabel} PHOTO`;
+    if (modalPhotoFallback) modalPhotoFallback.classList.remove('hidden');
+  }
+
+  function openTeamMemberModal(memberId, triggerEl) {
+    const member = members.find((m) => m.id === memberId);
+    if (!member) return;
+
+    lastTriggerButton = triggerEl || document.activeElement;
+    if (closeTimer) {
+      clearTimeout(closeTimer);
+      closeTimer = null;
+    }
+
+    const slotLabel = member.slot || member.id.replace('member-', '').padStart(2, '0');
+    if (modalSlot) modalSlot.textContent = `MEMBER ${slotLabel}`;
+    if (modalRegHeader) modalRegHeader.textContent = member.registrationNumber;
+    if (modalName) modalName.textContent = member.fullName;
+    if (modalReg) modalReg.textContent = `Registration No: ${member.registrationNumber}`;
+    if (modalRole) modalRole.textContent = member.role;
+    if (modalDesc) modalDesc.textContent = member.description;
+
+    populateTeamModalList(modalResp, member.responsibilities);
+    populateTeamModalList(modalContrib, member.contributions);
+
+    if (modalPhoto && modalPhotoFallback) {
+      modalPhotoFallback.classList.add('hidden');
+      modalPhoto.classList.remove('hidden');
+      modalPhoto.alt = `${member.fullName} portrait`;
+      modalPhoto.onerror = () => showModalFallback(slotLabel);
+
+      if (member.image) {
+        modalPhoto.src = member.image;
+      } else {
+        showModalFallback(slotLabel);
+      }
+    }
+
+    modal.classList.remove('hidden');
+    requestAnimationFrame(() => {
+      modal.classList.add('is-open');
+    });
+    if (btnCloseTop) btnCloseTop.focus();
+  }
+
+  function closeTeamMemberModal() {
+    if (modal.classList.contains('hidden')) return;
+    modal.classList.remove('is-open');
+    closeTimer = setTimeout(() => {
+      modal.classList.add('hidden');
+      closeTimer = null;
+      if (lastTriggerButton && typeof lastTriggerButton.focus === 'function') {
+        lastTriggerButton.focus();
+      }
+    }, 180);
+  }
+
+  if (btnCloseTop) btnCloseTop.addEventListener('click', closeTeamMemberModal);
+  if (btnCloseBottom) btnCloseBottom.addEventListener('click', closeTeamMemberModal);
+
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) {
+      closeTeamMemberModal();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !modal.classList.contains('hidden')) {
+      closeTeamMemberModal();
+    }
+  });
+
+  grid.innerHTML = '';
+  members.forEach((member) => {
+    const slotLabel = member.slot || member.id.replace('member-', '').padStart(2, '0');
+
+    const card = document.createElement('article');
+    card.className = 'team-member-card';
+    card.setAttribute('role', 'listitem');
+    card.dataset.memberId = member.id;
+
+    // 1. Member photograph (top)
+    const photoWrap = document.createElement('div');
+    photoWrap.className = 'team-photo-wrapper';
+
+    const slotBadge = document.createElement('span');
+    slotBadge.className = 'team-slot-badge';
+    slotBadge.textContent = `#${slotLabel}`;
+    photoWrap.appendChild(slotBadge);
+
+    if (member.image) {
+      const img = document.createElement('img');
+      img.className = 'team-member-photo';
+      img.src = member.image;
+      img.alt = `${member.fullName} portrait`;
+      img.loading = 'lazy';
+      img.onerror = () => {
+        img.remove();
+        photoWrap.appendChild(createTeamFallbackBadge(slotLabel));
+      };
+      photoWrap.appendChild(img);
+    } else {
+      photoWrap.appendChild(createTeamFallbackBadge(slotLabel));
+    }
+
+    const cardBody = document.createElement('div');
+    cardBody.className = 'team-card-body';
+
+    // 2. Member full name
+    const nameEl = document.createElement('h3');
+    nameEl.className = 'team-member-name';
+    nameEl.textContent = member.fullName;
+
+    // 3. Registration number
+    const regEl = document.createElement('div');
+    regEl.className = 'team-member-reg';
+    regEl.textContent = member.registrationNumber;
+
+    // 4. VIEW DETAILS button
+    const btnDetails = document.createElement('button');
+    btnDetails.type = 'button';
+    btnDetails.className = 'btn-view-team-details';
+    btnDetails.textContent = 'VIEW DETAILS';
+    btnDetails.setAttribute('aria-label', `View details for ${member.fullName}`);
+    btnDetails.addEventListener('click', () => openTeamMemberModal(member.id, btnDetails));
+
+    cardBody.appendChild(nameEl);
+    cardBody.appendChild(regEl);
+    cardBody.appendChild(btnDetails);
+
+    card.appendChild(photoWrap);
+    card.appendChild(cardBody);
+    grid.appendChild(card);
+  });
 }

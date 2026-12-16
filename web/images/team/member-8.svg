@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480" width="360" height="480" role="img" aria-label="Member 08 Photo Placeholder">
+  <defs>
+    <linearGradient id="bg-8" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b101b"/>
+      <stop offset="100%" stop-color="#151f33"/>
+    </linearGradient>
+    <pattern id="grid-8" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="360" height="480" fill="url(#bg-8)"/>
+  <rect width="360" height="480" fill="url(#grid-8)"/>
+  <path d="M22 48 L22 22 L48 22 M312 22 L338 22 L338 48 M22 432 L22 458 L48 458 M312 458 L338 458 L338 432" fill="none" stroke="#ffb703" stroke-width="2" stroke-opacity="0.55"/>
+  <circle cx="180" cy="182" r="56" fill="#182338" stroke="rgba(255,255,255,0.14)" stroke-width="2"/>
+  <path d="M84 374 C84 302 126 266 180 266 C234 266 276 302 276 374" fill="#182338" stroke="rgba(255,255,255,0.14)" stroke-width="2"/>
+  <rect x="96" y="392" width="168" height="32" rx="16" fill="rgba(8,10,15,0.8)" stroke="#ffb703" stroke-opacity="0.45"/>
+  <text x="180" y="413" text-anchor="middle" fill="#c7d2e5" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" font-weight="700" letter-spacing="1.5">MEMBER 08 PHOTO</text>
+  <text x="180" y="446" text-anchor="middle" fill="#708099" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="11">Replace in images/team/</text>
+</svg>

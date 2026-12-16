@@ -125,6 +125,17 @@
             <span class="nav-icon">📜</span>
             <span class="nav-text">Event Log</span>
           </li>
+          <li class="nav-item" data-screen="team">
+            <span class="nav-icon">
+              <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-users nav-icon-svg" aria-hidden="true">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+                <circle cx="9" cy="7" r="4"></circle>
+                <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+              </svg>
+            </span>
+            <span class="nav-text">ABOUT TEAM</span>
+          </li>
           <li class="nav-item" data-screen="about">
             <span class="nav-icon">ℹ️</span>
             <span class="nav-text">About &amp; Install</span>
@@ -1524,6 +1535,33 @@
           </div>
         </section>
 
+        <!-- ======================================================= -->
+        <!-- SCREEN 11: ABOUT TEAM (8 MEMBER PROFILES)               -->
+        <!-- ======================================================= -->
+        <section id="screen-team" class="screen-view" aria-labelledby="about-team-heading">
+          <div class="view-header">
+            <div>
+              <h2 id="about-team-heading">ABOUT THE TEAM</h2>
+              <p class="section-desc">Meet the minds behind SKYFIGHTER — building intelligent drone technology for environmental monitoring and safety.</p>
+            </div>
+            <div class="view-actions">
+              <span class="team-count-pill">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+                  <circle cx="9" cy="7" r="4"></circle>
+                  <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+                  <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                </svg>
+                <span id="team-member-count">8 MEMBERS</span>
+              </span>
+            </div>
+          </div>
+
+          <div id="team-members-grid" class="team-grid" role="list">
+            <!-- Dynamically populated with 8 profile cards from team-data.js -->
+          </div>
+        </section>
+
       </main>
     </div>
 
@@ -1565,6 +1603,17 @@
         <span class="tab-icon">📜</span>
         <span class="tab-label">Logs</span>
       </button>
+      <button class="tab-btn" data-screen="team">
+        <span class="tab-icon tab-icon-svg">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-users" aria-hidden="true">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+            <circle cx="9" cy="7" r="4"></circle>
+            <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+          </svg>
+        </span>
+        <span class="tab-label">Team</span>
+      </button>
       <button class="tab-btn" data-screen="about">
         <span class="tab-icon">ℹ️</span>
         <span class="tab-label">About</span>
@@ -1598,6 +1647,53 @@
             <div class="slide-track" id="slide-track">
               <div class="slide-thumb" id="slide-thumb">▶</div>
               <span class="slide-text">SLIDE TO ARM DRONE</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TEAM MEMBER DETAILS MODAL -->
+    <div id="modal-team-member" class="modal-backdrop team-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="team-modal-name">
+      <div class="modal-dialog team-modal-dialog">
+        <div class="team-modal-header">
+          <div class="team-modal-badge-row">
+            <span class="team-modal-slot-tag" id="team-modal-slot">MEMBER 01</span>
+            <span class="team-modal-reg-pill" id="team-modal-reg-header">REG-PLACEHOLDER-01</span>
+          </div>
+          <button type="button" id="btn-close-team-modal" class="team-modal-close" aria-label="Close member details">&times;</button>
+        </div>
+        <div class="team-modal-body">
+          <div class="team-modal-photo-col">
+            <div class="team-modal-photo-frame" id="team-modal-photo-frame">
+              <img id="team-modal-photo" src="./images/team/member-1.svg" alt="Team Member Portrait" class="team-modal-photo">
+              <div id="team-modal-photo-fallback" class="team-photo-fallback hidden" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
+                  <circle cx="12" cy="7" r="4"></circle>
+                </svg>
+                <span class="fallback-code" id="team-modal-fallback-label">PHOTO PLACEHOLDER</span>
+              </div>
+            </div>
+          </div>
+          <div class="team-modal-info-col">
+            <h3 class="team-modal-name" id="team-modal-name">Team Member 01</h3>
+            <div class="team-modal-reg" id="team-modal-reg">Registration No: REG-PLACEHOLDER-01</div>
+            <div class="team-modal-role" id="team-modal-role">Team Role Placeholder</div>
+            <p class="team-modal-desc" id="team-modal-desc"></p>
+
+            <div class="team-modal-section">
+              <h4>PROJECT RESPONSIBILITIES</h4>
+              <ul id="team-modal-responsibilities" class="team-modal-list"></ul>
+            </div>
+
+            <div class="team-modal-section">
+              <h4>TECHNICAL CONTRIBUTIONS</h4>
+              <ul id="team-modal-contributions" class="team-modal-list"></ul>
+            </div>
+
+            <div class="team-modal-actions">
+              <button type="button" id="btn-team-modal-done" class="btn-team-modal-close-action">CLOSE PROFILE</button>
             </div>
           </div>
         </div>
