@@ -1544,7 +1544,16 @@
               <h2 id="about-team-heading">ABOUT THE TEAM</h2>
               <p class="section-desc">Meet the minds behind SKYFIGHTER — building intelligent drone technology for environmental monitoring and safety.</p>
             </div>
-            <div class="view-actions">
+            <div class="view-actions team-header-actions">
+              <button type="button" id="btn-jump-team-report" class="team-report-jump-pill">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path>
+                  <polyline points="14 2 14 8 20 8"></polyline>
+                  <line x1="16" y1="13" x2="8" y2="13"></line>
+                  <line x1="16" y1="17" x2="8" y2="17"></line>
+                </svg>
+                <span>PROJECT REPORT</span>
+              </button>
               <span class="team-count-pill">
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
@@ -1559,6 +1568,66 @@
 
           <div id="team-members-grid" class="team-grid" role="list">
             <!-- Dynamically populated with 8 profile cards from team-data.js -->
+          </div>
+
+          <!-- OFFICIAL PROJECT REPORT (ABOUT TEAM TAB ONLY) -->
+          <div id="team-project-report-section" class="team-report-card">
+            <div class="team-report-top">
+              <div class="team-report-meta">
+                <span class="team-report-kicker">OFFICIAL ACADEMIC SUBMISSION &bull; GROUP 01</span>
+                <h3 id="team-report-title">SKYFIGHTER — AI-Powered Environmental Monitoring and Fire Detection Drone</h3>
+                <p class="team-report-institution" id="team-report-institution">
+                  Siksha 'O' Anusandhan (Deemed to be University) &bull; Department of Computer Science &amp; Engineering
+                </p>
+                <div class="team-report-badges">
+                  <span class="report-meta-badge">CSE4571 &ndash; PRPWA</span>
+                  <span class="report-meta-badge">Supervisor: Dr. Suprava Ranjan Laha</span>
+                  <span class="report-meta-badge">Section: 2O1</span>
+                  <span class="report-meta-badge">7th Sem (2026&ndash;2027)</span>
+                </div>
+              </div>
+              <div class="team-report-actions">
+                <button type="button" id="btn-toggle-report-viewer" class="btn-report-primary" aria-expanded="false" aria-controls="team-report-viewer-wrap">
+                  PREVIEW REPORT PDF
+                </button>
+                <a id="link-open-report-pdf" href="./docs/SKYFIGHTER-PRPWA-Project-Report.pdf" target="_blank" rel="noopener noreferrer" class="btn-report-secondary">
+                  OPEN FULL PDF
+                </a>
+                <a id="link-download-report-pdf" href="./docs/SKYFIGHTER-PRPWA-Project-Report.pdf" download="SKYFIGHTER-PRPWA-Project-Report.pdf" class="btn-report-secondary">
+                  DOWNLOAD PDF
+                </a>
+              </div>
+            </div>
+
+            <div class="team-report-highlights">
+              <article class="report-highlight-box">
+                <h4>ABSTRACT &amp; OBJECTIVES</h4>
+                <p>Quadcopter-based environmental monitoring and fire-detection platform separating local safety-critical alarming, stabilized flight control, and MJPEG AI vision across three independent ESP32 subsystems, paired with a Vercel cloud endpoint, web GCS, and Android app.</p>
+              </article>
+              <article class="report-highlight-box">
+                <h4>THREE-SUBSYSTEM ARCHITECTURE</h4>
+                <ul>
+                  <li><strong>System A (ESP32 DevKit V1):</strong> Flame sensor (GPIO 27), MQ-2 smoke sensor (GPIO 34), active buzzer (GPIO 25, OR logic), NEO-7M GPS (UART2 GPIO 16/17).</li>
+                  <li><strong>System B (ESP32-S3 + ESP-FC):</strong> MPU9250 IMU (I2C GPIO 8/9), FlySky PPM (GPIO 6), 4× 1400KV motors via ESCs.</li>
+                  <li><strong>System C (ESP32-CAM):</strong> AI-Thinker OV2640 MJPEG stream (`/stream`) processed by laptop FastAPI + YOLOv8n (`Human`, `Animal`, `Fire`, `Smoke`).</li>
+                </ul>
+              </article>
+              <article class="report-highlight-box">
+                <h4>VERIFICATION &amp; STATUS NOTES</h4>
+                <ul>
+                  <li><strong>Firmware fixes:</strong> Alarm corrected from AND to OR, 60 s MQ-2 warm-up + hysteresis added, invalid `0,0` / stale GPS rejected.</li>
+                  <li><strong>Pending hardware checks:</strong> MQ-2 clean-air/smoke baseline, GPS outdoor fix, camera stream capture, and resolving ESP-FC roll tendency during bench checks (props removed).</li>
+                </ul>
+              </article>
+            </div>
+
+            <div id="team-report-viewer-wrap" class="team-report-viewer-wrap hidden">
+              <div class="team-report-viewer-bar">
+                <span>EMBEDDED DOCUMENT VIEWER &bull; 25 PAGES</span>
+                <a href="./docs/SKYFIGHTER-PRPWA-Project-Report.pdf" target="_blank" rel="noopener noreferrer" class="viewer-external-link">Open native PDF viewer &nearr;</a>
+              </div>
+              <iframe id="team-report-iframe" title="SKYFIGHTER PRPWA Project Report PDF" class="team-report-iframe" data-src="./docs/SKYFIGHTER-PRPWA-Project-Report.pdf#view=FitH"></iframe>
+            </div>
           </div>
         </section>
 

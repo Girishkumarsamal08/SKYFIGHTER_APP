@@ -4792,6 +4792,36 @@ function initAboutTeam() {
   const modal = document.getElementById('modal-team-member');
   if (!grid || !modal) return;
 
+  const btnJumpReport = document.getElementById('btn-jump-team-report');
+  const reportSection = document.getElementById('team-project-report-section');
+  const btnToggleViewer = document.getElementById('btn-toggle-report-viewer');
+  const viewerWrap = document.getElementById('team-report-viewer-wrap');
+  const reportIframe = document.getElementById('team-report-iframe');
+
+  if (btnJumpReport && reportSection) {
+    btnJumpReport.addEventListener('click', () => {
+      reportSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
+
+  if (btnToggleViewer && viewerWrap && reportIframe) {
+    btnToggleViewer.addEventListener('click', () => {
+      const isHidden = viewerWrap.classList.contains('hidden');
+      if (isHidden) {
+        if (!reportIframe.getAttribute('src') && reportIframe.dataset.src) {
+          reportIframe.setAttribute('src', reportIframe.dataset.src);
+        }
+        viewerWrap.classList.remove('hidden');
+        btnToggleViewer.textContent = 'HIDE REPORT PDF';
+        btnToggleViewer.setAttribute('aria-expanded', 'true');
+      } else {
+        viewerWrap.classList.add('hidden');
+        btnToggleViewer.textContent = 'PREVIEW REPORT PDF';
+        btnToggleViewer.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+
   const members = Array.isArray(SKYFIGHTER_TEAM_MEMBERS) ? SKYFIGHTER_TEAM_MEMBERS : [];
   if (countEl) {
     countEl.textContent = `${members.length} MEMBERS`;
