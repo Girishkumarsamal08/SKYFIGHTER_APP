@@ -1,3 +1,4 @@
+
 /**
  * SKYFIGHTER — Centralized Project Team Directory & Report Metadata
  * Source: SKYFIGHTER PRPWA Project Report_final.pdf (Page 1)
@@ -28,7 +29,7 @@ export const SKYFIGHTER_TEAM_MEMBERS = [
     slot: '01',
     fullName: 'Girish Kumar Samal',
     registrationNumber: '2341019297',
-    image: './images/team/member-1.svg',
+    image: './images/team/member-1.jpg',
     role: 'Group 01 • CSE4571 PRPWA Project Member',
     description: "Member of Group 01 (Section 2O1, 7th Sem 2026–2027) at the Department of Computer Science and Engineering, Siksha 'O' Anusandhan (Deemed to be University), supervised by Dr. Suprava Ranjan Laha.",
     responsibilities: [
@@ -45,7 +46,7 @@ export const SKYFIGHTER_TEAM_MEMBERS = [
     slot: '02',
     fullName: 'Swayamsuchee Pradhan',
     registrationNumber: '2341016386',
-    image: './images/team/member-2.svg',
+    image: './images/team/member-2.jpg',
     role: 'Group 01 • CSE4571 PRPWA Project Member',
     description: "Member of Group 01 (Section 2O1, 7th Sem 2026–2027) at the Department of Computer Science and Engineering, Siksha 'O' Anusandhan (Deemed to be University), supervised by Dr. Suprava Ranjan Laha.",
     responsibilities: [
@@ -96,7 +97,7 @@ export const SKYFIGHTER_TEAM_MEMBERS = [
     slot: '05',
     fullName: 'Kumari Supriya Mandal',
     registrationNumber: '2341013097',
-    image: './images/team/member-5.svg',
+    image: './images/team/member-5.jpg',
     role: 'Group 01 • CSE4571 PRPWA Project Member',
     description: "Member of Group 01 (Section 2O1, 7th Sem 2026–2027) at the Department of Computer Science and Engineering, Siksha 'O' Anusandhan (Deemed to be University), supervised by Dr. Suprava Ranjan Laha.",
     responsibilities: [
@@ -113,7 +114,7 @@ export const SKYFIGHTER_TEAM_MEMBERS = [
     slot: '06',
     fullName: 'Pahal Budhia',
     registrationNumber: '2341002242',
-    image: './images/team/member-6.svg',
+    image: './images/team/member-6.jpg',
     role: 'Group 01 • CSE4571 PRPWA Project Member',
     description: "Member of Group 01 (Section 2O1, 7th Sem 2026–2027) at the Department of Computer Science and Engineering, Siksha 'O' Anusandhan (Deemed to be University), supervised by Dr. Suprava Ranjan Laha.",
     responsibilities: [

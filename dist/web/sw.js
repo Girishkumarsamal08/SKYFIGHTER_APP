@@ -3,7 +3,7 @@
  * Uses Network-First for static app shell assets and NEVER caches API or ESP32 hardware requests.
  */
 
-const CACHE_NAME = 'skyfighter-v2.7.0';
+const CACHE_NAME = 'skyfighter-v2.8.0';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
